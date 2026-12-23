@@ -58,18 +58,37 @@ jobs:
           EOF
 
           STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-          tar -czf "shanz-supabase-$STAMP.tar.gz" -C private-backup roles.sql schema.sql data.sql manifest.txt
+          ARCHIVE="shanz-supabase-$STAMP.tar.gz"
+          ENCRYPTED="$ARCHIVE.enc"
+          VERIFY_DIR="$(mktemp -d)"
+          trap 'rm -rf "$VERIFY_DIR" private-backup; rm -f "$ARCHIVE"' EXIT
+
+          tar -czf "$ARCHIVE" -C private-backup roles.sql schema.sql data.sql manifest.txt
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
             -pass env:BACKUP_PASSPHRASE \
-            -in "shanz-supabase-$STAMP.tar.gz" \
-            -out "shanz-supabase-$STAMP.tar.gz.enc"
+            -in "$ARCHIVE" \
+            -out "$ENCRYPTED"
 
-          test -s "shanz-supabase-$STAMP.tar.gz.enc"
-          sha256sum "shanz-supabase-$STAMP.tar.gz.enc" > "shanz-supabase-$STAMP.tar.gz.enc.sha256"
+          test -s "$ENCRYPTED"
+          sha256sum "$ENCRYPTED" > "$ENCRYPTED.sha256"
 
-          rm -rf private-backup "shanz-supabase-$STAMP.tar.gz"
-          echo "Encrypted backup prepared; plaintext export files removed."
-          ls -lh "shanz-supabase-$STAMP.tar.gz.enc" "shanz-supabase-$STAMP.tar.gz.enc.sha256"
+          echo "Verifying encrypted archive before upload..."
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -pass env:BACKUP_PASSPHRASE \
+            -in "$ENCRYPTED" \
+            -out "$VERIFY_DIR/verified.tar.gz"
+          tar -tzf "$VERIFY_DIR/verified.tar.gz" >/dev/null
+          tar -xzf "$VERIFY_DIR/verified.tar.gz" -C "$VERIFY_DIR"
+          for file in roles.sql schema.sql data.sql manifest.txt; do
+            test -s "$VERIFY_DIR/$file"
+          done
+          (sha256sum -c "$ENCRYPTED.sha256")
+
+          rm -rf private-backup "$ARCHIVE" "$VERIFY_DIR"
+          trap - EXIT
+          echo "PASS: encryption, decryption, archive integrity, required files, and checksum verified."
+          echo "Only encrypted archive and checksum will be uploaded."
+          ls -lh "$ENCRYPTED" "$ENCRYPTED.sha256"
 
       - name: Upload encrypted backup for one day
         uses: actions/upload-artifact@v4
