@@ -55,7 +55,7 @@ ARCHIVE="$OUT_DIR/shanz-supabase-$STAMP.tar.gz.enc"
 echo "Encrypting backup. OpenSSL will ask you to enter and confirm a strong passphrase."
 openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -in "$WORK/shanz-supabase-$STAMP.tar.gz" -out "$ARCHIVE"
 [[ -s "$ARCHIVE" ]] || { echo "Encrypted archive was not created." >&2; exit 1; }
-sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+(cd "$OUT_DIR" && sha256sum "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")
 chmod 600 "$ARCHIVE" "$ARCHIVE.sha256"
 
 echo
