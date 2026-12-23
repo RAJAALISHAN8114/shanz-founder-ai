@@ -11,7 +11,9 @@ ARCHIVE="${1:-}"
 [[ -f "$ARCHIVE.sha256" ]] || { echo "Checksum file is missing: $ARCHIVE.sha256" >&2; exit 1; }
 
 echo "Checking encrypted archive checksum..."
-sha256sum -c "$ARCHIVE.sha256"
+ARCHIVE_DIR="$(cd "$(dirname "$ARCHIVE")" && pwd)"
+ARCHIVE_BASE="$(basename "$ARCHIVE")"
+(cd "$ARCHIVE_DIR" && sha256sum -c "$ARCHIVE_BASE.sha256")
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
