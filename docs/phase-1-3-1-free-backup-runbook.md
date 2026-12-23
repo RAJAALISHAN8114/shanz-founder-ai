@@ -25,16 +25,17 @@ supabase db dump --remote="$SUPABASE_DB_URL" -f schema.sql
 
 ### 3. Export data
 ```sh
-supabase db dump --remote="$SUPABASE_DB_URL" -f data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+supabase db dump --remote="$SUPABASE_DB_URL" -f data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes" -x "storage.buckets_analytics"
 ```
 
-The exact exclusions may need adjustment if the project uses other unsupported storage extensions. Review CLI output and verify all three files are non-empty.
+The exclusions follow Supabase's current platform-to-self-hosted export example. Review CLI output and verify all three files are non-empty.
 
-## Sensitive-data handling
-- The data dump can include Auth user records, password hashes, MFA secrets and active refresh tokens.
+## Sensitive-data handling and exact scope
+- The data export includes Auth user data, including password hashes, MFA factor secrets, and active refresh tokens. Treat the archive as highly sensitive personal data.
+- The dump includes project-owned schemas such as `public`, their tables/data, RLS policies, database functions, triggers, and Auth/Storage table data.
+- The dump does NOT include the managed Auth/Storage schema definitions, custom policies/triggers on managed Auth/Storage tables, Storage object files, Edge Function source, Auth provider settings, API keys/secrets, Realtime configuration, or all project-level settings. These need separate export/configuration steps.
 - Keep files private; restrict access; do not send them in chat or commit them to Git.
 - Store database connection strings and passwords only in a trusted secret manager or local environment variable. Never paste them into a public issue, workflow file, commit, or chat.
-- Storage API file objects are not included in a database dump; they require a separate private export plan if the project stores important files.
 - Custom role passwords are not included; document a secure password-reset process separately.
 
 ## Restore verification plan
