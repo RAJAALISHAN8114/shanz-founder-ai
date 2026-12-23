@@ -4,6 +4,7 @@ Project: shanz-ai / herkiaykfdmkopuuajkp
 Status: PARTIALLY COMPLETE — CODE/DOCUMENTATION DELIVERABLES COMMITTED; LIVE BACKUP/RESTORE GATE OPEN
 
 ## Completed deliverables
+0. Added a manual-only GitHub Actions workflow at `.github/workflows/encrypted-supabase-backup.yml` plus `docs/phase-1-3-3-android-browser-backup.md`. This provides an Android Chrome route: Founder adds two GitHub Actions secrets, manually starts the workflow, and downloads an encrypted one-day artifact. Workflow was committed and re-fetched from the working branch; it has NOT yet been run.
 1. Added `scripts/backup/backup-encrypted.sh`.
    - Requires Supabase CLI v3, Docker, OpenSSL, tar, sha256sum.
    - Prompts for the database URL without echoing it.
@@ -30,10 +31,16 @@ Status: PARTIALLY COMPLETE — CODE/DOCUMENTATION DELIVERABLES COMMITTED; LIVE B
 ## Not completed / blocking gates
 1. No actual production database dump has been created or downloaded.
 2. No restore has been performed into an isolated database; therefore no backup is restore-tested.
-3. User's available device is Android phone + Chrome. A phone browser alone does not provide the Docker + Supabase CLI runtime required by the verified backup method.
-4. A browser-based Codespace may be an option only if the user's GitHub account offers free quota and Docker works there. No Codespace was created and no paid usage was enabled.
+3. The GitHub Actions route still requires the Founder to add repository secrets `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE`, then manually run the workflow from GitHub Actions. The assistant cannot read or set GitHub repository secrets through the connected GitHub actions.
+4. The workflow has not been run; no encrypted backup artifact exists yet. Check GitHub Actions usage/billing before running and do not enable paid usage.
 5. No production SQL, grants, policies, Auth settings, secrets, Edge Functions, or deployments were changed.
 6. The SQL permission draft is not an applied migration and has not been tested against signup or DDL event-trigger behaviour.
+
+## Latest read-only production recheck
+- 866/866 public tables still have RLS enabled.
+- Event trigger `ensure_rls` remains enabled.
+- Both SECURITY DEFINER functions remain executable by API roles; the draft has not been applied.
+- No production changes were made.
 
 ## Acceptance criteria to close Phase 1.3.3
 - Run the encrypted backup script against the intended project.
