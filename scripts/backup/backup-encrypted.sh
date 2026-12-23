@@ -32,8 +32,8 @@ supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/roles.sql" --role-only
 echo "Exporting schema..."
 supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/schema.sql"
 
-echo "Exporting application data..."
-supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/data.sql" --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+echo "Exporting application and Auth user data..."
+supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/data.sql" --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes" -x "storage.buckets_analytics"
 
 for f in roles.sql schema.sql data.sql; do
   [[ -s "$WORK/$f" ]] || { echo "Export missing or empty: $f" >&2; exit 1; }
@@ -45,8 +45,11 @@ Created UTC: $STAMP
 Project ref: herkiaykfdmkopuuajkp
 PostgreSQL version observed at preparation: 17.12
 Files: roles.sql, schema.sql, data.sql
-Note: Supabase Storage object files, Edge Function source, Auth settings, API keys,
-Realtime configuration, and other project settings require separate backup.
+The data export includes Auth user data such as password hashes, MFA factor secrets,
+and active refresh tokens. Protect this archive as highly sensitive personal data.
+Not included: Storage object files, managed Auth/Storage schema definitions,
+custom policies/triggers on managed schemas, Edge Function source, Auth provider
+settings, API keys/secrets, Realtime configuration, and other project settings.
 EOF
 
 tar -czf "$WORK/shanz-supabase-$STAMP.tar.gz" -C "$WORK" roles.sql schema.sql data.sql manifest.txt
