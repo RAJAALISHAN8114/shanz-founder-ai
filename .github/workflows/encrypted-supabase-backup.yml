@@ -1,0 +1,101 @@
+name: Encrypted Supabase backup (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shanz-supabase-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Export and encrypt database
+        shell: bash
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          umask 077
+
+          : "${SUPABASE_DB_URL:?Add SUPABASE_DB_URL in repository Actions secrets}"
+          : "${BACKUP_PASSPHRASE:?Add BACKUP_PASSPHRASE in repository Actions secrets}"
+
+          command -v docker >/dev/null
+          docker info >/dev/null
+
+          mkdir -p private-backup
+          supabase --version
+
+          supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes" -x "storage.buckets_analytics"
+
+          test -s private-backup/roles.sql
+          test -s private-backup/schema.sql
+          test -s private-backup/data.sql
+
+          cat > private-backup/manifest.txt <<'EOF'
+          SHANZ TECH encrypted Supabase logical backup.
+          Project ref: herkiaykfdmkopuuajkp
+          PostgreSQL version observed at preparation: 17.12
+          Contains custom roles, schema, and database data exports, including Auth user data.
+          Does not include Storage object files, managed Auth/Storage schema definitions,
+          custom policies/triggers on managed schemas, Edge Function source, Auth provider
+          settings, API keys/secrets, Realtime configuration, or all project-level settings.
+          EOF
+
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          ARCHIVE="shanz-supabase-$STAMP.tar.gz"
+          ENCRYPTED="$ARCHIVE.enc"
+          VERIFY_DIR="$(mktemp -d)"
+          trap 'rm -rf "$VERIFY_DIR" private-backup; rm -f "$ARCHIVE"' EXIT
+
+          tar -czf "$ARCHIVE" -C private-backup roles.sql schema.sql data.sql manifest.txt
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+            -pass env:BACKUP_PASSPHRASE \
+            -in "$ARCHIVE" \
+            -out "$ENCRYPTED"
+
+          test -s "$ENCRYPTED"
+          sha256sum "$ENCRYPTED" > "$ENCRYPTED.sha256"
+
+          echo "Verifying encrypted archive before upload..."
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -pass env:BACKUP_PASSPHRASE \
+            -in "$ENCRYPTED" \
+            -out "$VERIFY_DIR/verified.tar.gz"
+          tar -tzf "$VERIFY_DIR/verified.tar.gz" >/dev/null
+          tar -xzf "$VERIFY_DIR/verified.tar.gz" -C "$VERIFY_DIR"
+          for file in roles.sql schema.sql data.sql manifest.txt; do
+            test -s "$VERIFY_DIR/$file"
+          done
+          (sha256sum -c "$ENCRYPTED.sha256")
+
+          rm -rf private-backup "$ARCHIVE" "$VERIFY_DIR"
+          trap - EXIT
+          echo "PASS: encryption, decryption, archive integrity, required files, and checksum verified."
+          echo "Only encrypted archive and checksum will be uploaded."
+          ls -lh "$ENCRYPTED" "$ENCRYPTED.sha256"
+
+      - name: Upload encrypted backup for one day
+        uses: actions/upload-artifact@v4
+        with:
+          name: shanz-supabase-encrypted-backup
+          path: |
+            shanz-supabase-*.tar.gz.enc
+            shanz-supabase-*.tar.gz.enc.sha256
+          if-no-files-found: error
+          retention-days: 1
