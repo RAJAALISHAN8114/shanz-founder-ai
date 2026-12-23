@@ -41,7 +41,7 @@ jobs:
 
           supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/roles.sql --role-only
           supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/schema.sql
-          supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes" -x "storage.buckets_analytics"
 
           test -s private-backup/roles.sql
           test -s private-backup/schema.sql
@@ -51,9 +51,10 @@ jobs:
           SHANZ TECH encrypted Supabase logical backup.
           Project ref: herkiaykfdmkopuuajkp
           PostgreSQL version observed at preparation: 17.12
-          Contains custom roles, schema, and database data exports.
-          Does not include Storage object files, Edge Function source, Auth settings,
-          API keys/secrets, Realtime configuration, or all project-level settings.
+          Contains custom roles, schema, and database data exports, including Auth user data.
+          Does not include Storage object files, managed Auth/Storage schema definitions,
+          custom policies/triggers on managed schemas, Edge Function source, Auth provider
+          settings, API keys/secrets, Realtime configuration, or all project-level settings.
           EOF
 
           STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
