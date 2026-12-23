@@ -20,8 +20,9 @@ Requirements: Supabase CLI v3, Docker runtime, OpenSSL, tar, sha256sum, and a se
 7. Run `bash scripts/backup/verify-encrypted-backup.sh path/to/file.tar.gz.enc`.
 8. A successful integrity check is NOT a restore test. Restore into an isolated disposable local database and verify representative row counts, functions, triggers, and RLS before calling the backup restore-tested.
 
-## Important exclusions
-A PostgreSQL logical dump does not include Storage object files, Edge Function source, Auth provider settings, API keys/secrets, Realtime configuration, or all project-level settings. Back those up separately using private exports and secure storage. Never put secrets or user data in this public repository.
+## Important scope and exclusions
+The database data export includes Auth user data, including password hashes, MFA factor secrets, and active refresh tokens. Treat the encrypted archive as highly sensitive personal data.
+The logical dump includes project-owned schemas such as `public`, their tables/data, RLS policies, database functions, triggers, and Auth/Storage table data. It does not include Storage object files, managed Auth/Storage schema definitions, custom policies/triggers on managed schemas, Edge Function source, Auth provider settings, API keys/secrets, Realtime configuration, or all project-level settings. Back those up separately using private exports and secure storage. Never put secrets or user data in this public repository.
 
 ## Android-only limitation
 The scripts are ready in the repository, but a phone browser is not itself a Docker/CLI runtime. A browser-based Codespace may provide a Linux terminal and Docker, but availability/quota must be checked in GitHub first; this assistant did not create one or incur charges. If Docker is unavailable, the backup cannot be produced by these scripts in that environment.
