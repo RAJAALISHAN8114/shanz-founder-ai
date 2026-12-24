@@ -1,47 +1,38 @@
 # Phase 1.3.1 — Free Backup & Export Runbook
 
-Status: backup method verified; an actual production dump has NOT yet been created.
+Status: first encrypted production database backup successfully created, verified by the workflow, uploaded to GitHub Actions, and downloaded for ZIP-content inspection. Isolated restore validation remains pending (tracked in [Phase 1.3.2](phase-1-3-2-restore-validation.md)).
 
 ## Verified project state
-- Supabase project `shanz-ai` is ACTIVE_HEALTHY.
-- PostgreSQL version: 17.12.
-- Supabase Free plan projects do not receive automatic daily database backups. Supabase recommends regular manual exports with the Supabase CLI.
-- The current ChatGPT Supabase connection exposes SQL and project-management actions, but no database dump/download or backup-creation action. A read-only SQL query is not a backup.
+- Supabase project: `shanz-ai` (`herkiaykfdmkopuuajkp`).
+- PostgreSQL version observed during preparation: 17.12.
+- The successful backup used Supabase CLI 3.8.0 and the Session Pooler connection string.
+- Supabase Free plan does not provide automatic daily database backups.
 
-## Approved zero-cost backup method
-Use Supabase CLI `db dump` from a trusted computer with Docker installed. Keep backup files in private local storage or a private storage destination. Never commit production data dumps to this public GitHub repository, a public artifact, or a public bucket.
+## Successful backup evidence
+- GitHub Actions run: #3, ID `51453607403`.
+- Job ID: `159019879018`.
+- Artifact: `shanz-supabase-encrypted-backup`, ID `17715684908`.
+- Artifact ZIP: `shanz-supabase-encrypted-backup.zip`.
+- Workflow confirmed encryption, decryption, archive integrity, required-file checks, and checksum verification before upload.
+- Artifact upload completed successfully; the downloaded ZIP was inspected and contains only the encrypted archive and its SHA-256 checksum.
+- Artifact retention is 1 day. Download and store it securely before expiry.
 
-Use CLI v3 syntax. CLI v3 database commands target local by default; explicitly pass `--remote` to target the hosted database. Confirm the printed target before running.
-
-### 1. Export custom roles
-```sh
-supabase db dump --remote="$SUPABASE_DB_URL" -f roles.sql --role-only
-```
-
-### 2. Export schema
-```sh
-supabase db dump --remote="$SUPABASE_DB_URL" -f schema.sql
-```
-
-### 3. Export data
-```sh
-supabase db dump --remote="$SUPABASE_DB_URL" -f data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes" -x "storage.buckets_analytics"
-```
-
-The exclusions follow Supabase's current platform-to-self-hosted export example. Review CLI output and verify all three files are non-empty.
+## Backup workflow contents
+The workflow exports custom roles, schema, and data, packages them into a tar.gz archive, encrypts the archive using OpenSSL AES-256-CBC with PBKDF2, verifies decryption/archive contents/checksum, and uploads only the encrypted archive and checksum.
 
 ## Sensitive-data handling and exact scope
-- The data export includes Auth user data, including password hashes, MFA factor secrets, and active refresh tokens. Treat the archive as highly sensitive personal data.
-- The dump includes project-owned schemas such as `public`, their tables/data, RLS policies, database functions, triggers, and Auth/Storage table data.
-- The dump does NOT include the managed Auth/Storage schema definitions, custom policies/triggers on managed Auth/Storage tables, Storage object files, Edge Function source, Auth provider settings, API keys/secrets, Realtime configuration, or all project-level settings. These need separate export/configuration steps.
-- Keep files private; restrict access; do not send them in chat or commit them to Git.
-- Store database connection strings and passwords only in a trusted secret manager or local environment variable. Never paste them into a public issue, workflow file, commit, or chat.
-- Custom role passwords are not included; document a secure password-reset process separately.
+- The data export includes Auth user data. Treat the archive as highly sensitive personal data.
+- The dump includes project-owned schemas, tables/data, RLS policies, database functions, triggers, and Auth/Storage table data.
+- The dump does NOT include Storage object files, managed Auth/Storage schema definitions, custom policies/triggers on managed schemas, Edge Function source, Auth provider settings, API keys/secrets, Realtime configuration, or all project-level settings. These need separate recovery procedures.
+- Keep the encrypted artifact private. Do not commit decrypted dumps or secrets to this public GitHub repository.
+- Never paste database passwords or backup passphrases into chat.
+- The database password previously shared in chat should be considered compromised and rotated; use only the replacement value stored in GitHub Secrets.
 
 ## Restore verification plan
-A backup is not considered verified until it has been restored into an isolated test database and key tables, row counts, functions, triggers and RLS policies have been checked. Do not test a restore over production.
+The workflow's internal decrypt/archive/checksum test is successful, but it is not a full database restore test. A backup is not fully restore-validated until restored into an isolated test database and representative table counts, functions, triggers, extensions, and RLS policies are checked. Never restore over production.
 
-## Current blockers / next action
-- No backup file has been generated or downloaded by this assistant.
-- The Founder must run the CLI export on a trusted computer, or provide an approved private backup destination and credentials through that provider's secure connection flow (never in chat).
-- Until a private backup exists and a restore test is verified, production schema, grants, policies, Auth settings and Edge Functions remain unchanged.
+## Current status / next action
+- Backup creation and encrypted artifact upload: COMPLETE.
+- Isolated restore test: PENDING. No development branches currently exist. Creating a Supabase branch or separate project may incur charges; get a cost quote and Founder approval before creating one.
+- Recovery procedures for Storage objects, Edge Function source, Auth provider settings, secrets, Realtime and project settings: PENDING.
+- Production schema, grants, policies, Auth settings and Edge Functions have not been changed as part of this backup work.
