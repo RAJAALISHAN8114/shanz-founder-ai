@@ -1,0 +1,35 @@
+# Phase 1.3.2 — Restore Validation
+
+Status: encrypted backup created and internally verified; isolated restore test is still pending.
+
+## Verified backup artifact
+- Repository: `RAJAALISHAN8114/shanz-founder-ai`
+- Workflow run: `51453607403` (run #3, latest retry succeeded)
+- Job: `159019879018`
+- Artifact: `shanz-supabase-encrypted-backup`
+- Artifact ID: `17715684908`
+- Artifact file: `shanz-supabase-encrypted-backup.zip`
+- Retention: 1 day (download and store securely before expiry)
+- ZIP contents inspected: encrypted `.tar.gz.enc` archive and matching `.sha256` file only.
+- Workflow log confirms encryption, decryption, archive integrity, required-file checks and checksum verification passed before upload.
+- Workflow log confirms artifact upload completed successfully.
+
+## What this proves — and what it does not
+The artifact exists and the workflow successfully decrypted its own encrypted archive, listed/extracted the tar archive, checked required files and checked the checksum before upload. The downloaded ZIP container was also inspected and contains only the encrypted archive plus checksum.
+
+This is NOT yet a full restore test. No isolated restore database exists. The Supabase project currently has no development branches. Do not restore over production. Creating a Supabase branch or separate project may incur compute or other charges, so obtain an explicit cost quote and Founder approval before creating one. Do not use production as a restore target.
+
+## Restore acceptance checklist
+- [ ] Create/obtain an isolated restore target with confirmed zero cost or explicit Founder approval for any cost.
+- [ ] Retrieve the encrypted artifact and checksum from GitHub before the 1-day retention expires; store it privately.
+- [ ] Decrypt with the GitHub secret `BACKUP_PASSPHRASE` in a trusted environment; never disclose it in chat or commit it.
+- [ ] Verify checksum and archive contents.
+- [ ] Restore roles, schema and data to the isolated target using a compatible PostgreSQL/Supabase restore process.
+- [ ] Verify representative table row counts, database functions, triggers, extensions and RLS policies.
+- [ ] Record restore results and any omissions before marking Phase 1.3.2 complete.
+
+## Known backup scope exclusions
+The archive manifest states that it does not include Storage object files, managed Auth/Storage schema definitions, custom policies/triggers on managed schemas, Edge Function source, Auth provider settings, API keys/secrets, Realtime configuration or all project-level settings. These require separate recovery/export procedures.
+
+## Remaining workflow maintenance
+The successful run still reports a Node.js 20 deprecation warning for GitHub Actions dependencies. This is a maintenance warning, not the cause of the earlier connection-string failure. Update/pin compatible action versions in a separate reviewed change; do not alter the successful backup workflow without checking current upstream compatibility.
