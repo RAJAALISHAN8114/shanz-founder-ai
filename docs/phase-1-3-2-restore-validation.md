@@ -51,3 +51,21 @@ This workflow requires the encrypted artifact to remain available and the existi
 before marking the database restore validation complete. If PostgreSQL restore
 fails due to Supabase-specific extensions or roles, preserve the logs and adapt
 the temporary restore environment; do not fall back to production or paid resources.
+
+## Latest encrypted backup — 2026-12-24
+
+- Status: GitHub Actions workflow completed successfully.
+- Workflow run: `51630772035` (run #4).
+- Artifact: `shanz-supabase-encrypted-backup`.
+- Artifact ID: `17786507520`.
+- Artifact size: 184,896 bytes.
+- SHA-256 digest: `f3eb493ceddabeeec5632194cba076f6b67d383582d2fec9b9d099533809bf6d`.
+- Artifact expiry: `2026-12-25T17:10:08Z` (2026-12-25 22:10:08 Pakistan time).
+- Workflow steps verified successful: Supabase CLI setup, database export/encryption, and artifact upload.
+- This is a fresh artifact created after excluding `auth.audit_log_entries` rows to avoid the managed-table schema mismatch seen in the temporary restore image. Those audit rows are therefore not part of this backup; the production table was not changed.
+
+## Current restore validation action
+
+The isolated restore workflow is ready at `.github/workflows/free-restore-validation.yml`.
+Run it manually from GitHub Actions and enter backup run ID `51630772035`.
+Restore acceptance remains pending until that separate workflow completes successfully and its logs confirm the restore. The workflow targets only an ephemeral GitHub-hosted PostgreSQL service; production Supabase is not a restore target.
