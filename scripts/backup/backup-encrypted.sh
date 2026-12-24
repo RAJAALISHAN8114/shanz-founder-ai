@@ -32,7 +32,7 @@ supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/roles.sql" --role-only
 echo "Exporting schema..."
 supabase db dump --remote="$SUPABASE_DB_URL" --schema public -f "$WORK/schema.sql"
 
-echo "Exporting application and Auth user data..."
+echo "Exporting public-schema application data only (Auth and managed schemas excluded)..."
 supabase db dump --remote="$SUPABASE_DB_URL" --schema public -f "$WORK/data.sql" --use-copy --data-only
 
 for f in roles.sql schema.sql data.sql; do
