@@ -65,6 +65,7 @@ The strategy has now been corrected:
 Verified GitHub changes:
 - Backup scope commit: `f5737653216ba7b373d2bfa157476c6805ce5762`
 - Restore workflow hardening: `ade4f86da6b69ec422cf1079cbb9238bb4e325c5`
+- Public application-table assertion: `d9787adefd84cca28f200bd1b6771975367af15f`
 - Backup scope documentation: `c5b5730740619ecefc1e9134af282c029e60e104`
 - Android backup documentation: `92ca405c66a769f6b07cfd573466a81e53726c2b`
 
