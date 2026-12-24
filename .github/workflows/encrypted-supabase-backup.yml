@@ -41,7 +41,7 @@ jobs:
 
           supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/roles.sql --role-only
           supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/schema.sql
-          supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes" -x "storage.buckets_analytics"
+          supabase db dump --remote="$SUPABASE_DB_URL" -f private-backup/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes" -x "storage.buckets_analytics" -x "auth.audit_log_entries"
 
           test -s private-backup/roles.sql
           test -s private-backup/schema.sql
@@ -52,6 +52,7 @@ jobs:
           Project ref: herkiaykfdmkopuuajkp
           PostgreSQL version observed at preparation: 17.12
           Contains custom roles, schema, and database data exports, including Auth user data.
+          Excludes auth.audit_log_entries rows because their managed source/restore-image column layouts differ.
           Does not include Storage object files, managed Auth/Storage schema definitions,
           custom policies/triggers on managed schemas, Edge Function source, Auth provider
           settings, API keys/secrets, Realtime configuration, or all project-level settings.
