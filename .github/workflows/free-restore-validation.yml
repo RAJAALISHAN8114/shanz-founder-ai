@@ -60,6 +60,26 @@ jobs:
           tar -xzf restore.tar.gz -C restore
           for f in roles.sql schema.sql data.sql manifest.txt; do test -s "restore/$f"; done
           echo "PASS: encrypted artifact checksum, decryption, and archive contents verified."
+          # Supabase-managed roles are not present in a vanilla PostgreSQL container.
+          # Create only roles named by the trusted, decrypted pg_dump role script.
+          python3 - <<'PY'
+          import re, subprocess
+          sql = open("restore/roles.sql", encoding="utf-8").read()
+          roles = sorted(set(a or b for a, b in re.findall(r'^ALTER ROLE (?:"([^"]+)"|([A-Za-z0-9_]+))', sql, re.M)))
+          for role in roles:
+              literal = role.replace("'", "''")
+              exists = subprocess.run(
+                  ["psql", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres", "-tAc",
+                   f"SELECT 1 FROM pg_roles WHERE rolname = '{literal}'"],
+                  check=True, capture_output=True, text=True).stdout.strip()
+              if not exists:
+                  identifier = role.replace('"', '""')
+                  subprocess.run(
+                      ["psql", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1",
+                       "-c", f'CREATE ROLE "{identifier}"'],
+                      check=True)
+          print(f"Prepared {len(roles)} Supabase roles for isolated restore.")
+          PY
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f restore/roles.sql
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f restore/schema.sql
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f restore/data.sql
