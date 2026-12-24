@@ -4,9 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       backup_run_id:
-        description: "GitHub Actions run ID containing the encrypted backup artifact"
+        description: "Enter the NEW backup workflow run ID created after the latest backup fix"
         required: true
-        default: "51453607403"
 
 permissions:
   actions: read
