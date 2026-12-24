@@ -21,13 +21,13 @@ jobs:
         # Match the project's PostgreSQL 17.12 platform image and extensions.
         image: supabase/postgres:17.12.0.013
         env:
-          POSTGRES_USER: postgres
+          POSTGRES_USER: supabase_admin
           POSTGRES_PASSWORD: local_restore_only
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
@@ -61,7 +61,7 @@ jobs:
           tar -xzf restore.tar.gz -C restore
           for f in roles.sql schema.sql data.sql manifest.txt; do test -s "restore/$f"; done
           echo "PASS: encrypted artifact checksum, decryption, and archive contents verified."
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS extensions;'
+          psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS extensions;'
           python3 - <<'PY'
           import re, subprocess
           sql = open("restore/roles.sql", encoding="utf-8").read()
@@ -80,10 +80,10 @@ jobs:
                       check=True)
           print(f"Prepared {len(roles)} Supabase roles for isolated restore.")
           PY
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f restore/roles.sql
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f restore/schema.sql
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f restore/data.sql
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc \
+          psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/roles.sql
+          psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/schema.sql
+          psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/data.sql
+          psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -Atc \
             "select 'tables=' || count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema');"
           echo "PASS: database restore completed in an ephemeral Supabase PostgreSQL 17.12 service."
           echo "This temporary database is destroyed when this job ends; production was not touched."
