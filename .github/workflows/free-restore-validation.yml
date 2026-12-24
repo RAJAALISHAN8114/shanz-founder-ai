@@ -81,10 +81,9 @@ jobs:
           PY
           psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/roles.sql
           psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/schema.sql
-          # Hosted Auth data is platform-managed and the local restore image
-          # may not have the same Auth schema version. Skip ALL auth.* COPY
-          # data blocks in this isolated test. Keep every non-auth COPY block
-          # unchanged and fail on any non-auth restore error.
+          # New backups contain only public-schema data. For older artifacts,
+          # discard legacy auth COPY blocks because Auth is managed separately.
+          # Refuse any other unexpected schema rather than silently losing data.
           python3 - <<'PY'
           import re
           source = open("restore/data.sql", encoding="utf-8").read().splitlines()
@@ -94,11 +93,18 @@ jobs:
           while i < len(source):
               line = source[i]
               match = copy_re.match(line)
-              if not match or match.group(1).lower() != "auth":
+              if not match:
                   output.append(line)
                   i += 1
                   continue
+              schema = match.group(1).lower()
               relation = match.group(1) + "." + match.group(2)
+              if schema == "public":
+                  output.append(line)
+                  i += 1
+                  continue
+              if schema != "auth":
+                  raise SystemExit("REFUSED: unexpected non-public data block: " + relation)
               skipped.append(relation)
               i += 1
               while i < len(source):
@@ -106,8 +112,11 @@ jobs:
                       i += 1
                       break
                   i += 1
+              else:
+                  raise SystemExit("REFUSED: unterminated legacy Auth COPY block: " + relation)
           open("restore/data-compatible.sql", "w", encoding="utf-8").write("\n".join(output) + "\n")
-          print("Skipped platform-managed Auth data blocks:", ", ".join(skipped) if skipped else "none")
+          print("Legacy Auth blocks excluded:", ", ".join(skipped) if skipped else "none")
+          print("Application data restore scope: public schema only.")
           PY
           psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/data-compatible.sql
           psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -Atc \
