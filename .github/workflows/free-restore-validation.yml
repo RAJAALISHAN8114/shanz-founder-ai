@@ -81,15 +81,17 @@ jobs:
           PY
           psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/roles.sql
           psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/schema.sql
-          # Supabase's hosted Auth schema can contain platform-managed tables
-          # absent from the matching local restore image. Skip COPY data only
-          # for those missing auth.* relations; fail for every other schema.
+          # Hosted Auth tables may differ from the local Supabase image. For auth.*
+          # COPY blocks, verify both the relation and every requested column. Skip
+          # only incompatible Auth data; all non-auth data errors remain fatal.
           python3 - <<'PY'
           import re, subprocess
           source = open("restore/data.sql", encoding="utf-8").read().splitlines()
           output, skipped = [], []
           i = 0
-          copy_re = re.compile(r'^COPY\s+"?([A-Za-z0-9_]+)"?\."?([A-Za-z0-9_]+)"?\s*\(')
+          copy_re = re.compile(r'^COPY\s+"?([A-Za-z0-9_]+)"?\."?([A-Za-z0-9_]+)"?\s*\((.*?)\)\s+FROM\s+stdin;', re.I)
+          def sql_literal(value):
+              return "'" + value.replace("'", "''") + "'"
           while i < len(source):
               line = source[i]
               match = copy_re.match(line)
@@ -97,21 +99,30 @@ jobs:
                   output.append(line)
                   i += 1
                   continue
-              schema, table = match.groups()
+              schema, table, raw_columns = match.groups()
               if schema != "auth":
                   output.append(line)
                   i += 1
                   continue
-              qualified = f'"{schema}"."{table}"'
-              exists = subprocess.run(
+              columns = [part.strip().strip('"') for part in raw_columns.split(",")]
+              relation = f"{schema}.{table}"
+              values = ",".join(sql_literal(c) for c in columns)
+              check_sql = (
+                  "SELECT to_regclass(" + sql_literal(relation) + ") IS NOT NULL "
+                  "AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY[" + values + "]) AS requested(name) "
+                  "WHERE NOT EXISTS (SELECT 1 FROM pg_attribute a "
+                  "WHERE a.attrelid = to_regclass(" + sql_literal(relation) + ") "
+                  "AND a.attname = requested.name AND a.attnum > 0 AND NOT a.attisdropped))"
+              )
+              compatible = subprocess.run(
                   ["psql", "-h", "127.0.0.1", "-U", "supabase_admin", "-d", "postgres",
-                   "-tAc", f"SELECT to_regclass('{schema}.{table}') IS NOT NULL"],
+                   "-tAc", check_sql],
                   check=True, capture_output=True, text=True).stdout.strip() == "t"
-              if exists:
+              if compatible:
                   output.append(line)
                   i += 1
                   continue
-              skipped.append(f"{schema}.{table}")
+              skipped.append(relation + " (missing relation or incompatible columns)")
               i += 1
               while i < len(source):
                   if source[i].strip() == r"\.":
@@ -119,7 +130,7 @@ jobs:
                       break
                   i += 1
           open("restore/data-compatible.sql", "w", encoding="utf-8").write("\n".join(output) + "\n")
-          print("Skipped missing platform-managed Auth tables:", ", ".join(skipped) if skipped else "none")
+          print("Skipped incompatible platform-managed Auth COPY blocks:", ", ".join(skipped) if skipped else "none")
           PY
           psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/data-compatible.sql
           psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -Atc \
