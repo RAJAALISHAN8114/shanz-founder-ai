@@ -33,7 +33,7 @@ echo "Exporting schema..."
 supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/schema.sql"
 
 echo "Exporting application and Auth user data..."
-supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/data.sql" --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes" -x "storage.buckets_analytics"
+supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/data.sql" --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes" -x "storage.buckets_analytics" -x "auth.audit_log_entries"
 
 for f in roles.sql schema.sql data.sql; do
   [[ -s "$WORK/$f" ]] || { echo "Export missing or empty: $f" >&2; exit 1; }
@@ -47,7 +47,7 @@ PostgreSQL version observed at preparation: 17.12
 Files: roles.sql, schema.sql, data.sql
 The data export includes Auth user data such as password hashes, MFA factor secrets,
 and active refresh tokens. Protect this archive as highly sensitive personal data.
-Not included: Storage object files, managed Auth/Storage schema definitions,
+Not included: Auth audit_log_entries rows (managed audit history excluded because source and restore-image column layouts differ), Storage object files, managed Auth/Storage schema definitions,
 custom policies/triggers on managed schemas, Edge Function source, Auth provider
 settings, API keys/secrets, Realtime configuration, and other project settings.
 EOF
