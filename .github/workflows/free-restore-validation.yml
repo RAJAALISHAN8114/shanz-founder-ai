@@ -119,7 +119,9 @@ jobs:
           print("Application data restore scope: public schema only.")
           PY
           psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/data-compatible.sql
-          psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -Atc \
-            "select 'tables=' || count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema');"
-          echo "PASS: database restore completed in an ephemeral Supabase PostgreSQL 17.12 service."
+          PUBLIC_TABLES="$(psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -Atc \
+            "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE';")"
+          test "$PUBLIC_TABLES" -gt 0
+          echo "Verified public application tables: $PUBLIC_TABLES"
+          echo "PASS: public-schema database restore completed in an ephemeral Supabase PostgreSQL 17.12 service."
           echo "This temporary database is destroyed when this job ends; production was not touched."
