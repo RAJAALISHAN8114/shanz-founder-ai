@@ -60,8 +60,10 @@ jobs:
           tar -xzf restore.tar.gz -C restore
           for f in roles.sql schema.sql data.sql manifest.txt; do test -s "restore/$f"; done
           echo "PASS: encrypted artifact checksum, decryption, and archive contents verified."
-          # Supabase-managed roles are not present in a vanilla PostgreSQL container.
-          # Create only roles named by the trusted, decrypted pg_dump role script.
+          # Supabase-managed roles and the extensions namespace are not present
+          # in a vanilla PostgreSQL container. Prepare the namespace before replay.
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c 'CREATE SCHEMA IF NOT EXISTS extensions;'
           python3 - <<'PY'
           import re, subprocess
           sql = open("restore/roles.sql", encoding="utf-8").read()
