@@ -30,10 +30,10 @@ echo "Exporting custom roles..."
 supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/roles.sql" --role-only
 
 echo "Exporting schema..."
-supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/schema.sql"
+supabase db dump --remote="$SUPABASE_DB_URL" --schema public -f "$WORK/schema.sql"
 
 echo "Exporting application and Auth user data..."
-supabase db dump --remote="$SUPABASE_DB_URL" -f "$WORK/data.sql" --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes" -x "storage.buckets_analytics" -x "auth.audit_log_entries"
+supabase db dump --remote="$SUPABASE_DB_URL" --schema public -f "$WORK/data.sql" --use-copy --data-only
 
 for f in roles.sql schema.sql data.sql; do
   [[ -s "$WORK/$f" ]] || { echo "Export missing or empty: $f" >&2; exit 1; }
@@ -45,11 +45,15 @@ Created UTC: $STAMP
 Project ref: herkiaykfdmkopuuajkp
 PostgreSQL version observed at preparation: 17.12
 Files: roles.sql, schema.sql, data.sql
-The data export includes Auth user data such as password hashes, MFA factor secrets,
-and active refresh tokens. Protect this archive as highly sensitive personal data.
-Not included: Auth audit_log_entries rows (managed audit history excluded because source and restore-image column layouts differ), Storage object files, managed Auth/Storage schema definitions,
-custom policies/triggers on managed schemas, Edge Function source, Auth provider
-settings, API keys/secrets, Realtime configuration, and other project settings.
+The database export is explicitly limited to the user-managed public schema
+(application tables, views, functions, policies, and public-schema data).
+Supabase-managed schemas and their records are intentionally excluded: auth,
+storage, realtime, vault, extension-managed schemas, and platform internals.
+Auth users, password hashes, MFA factors, refresh tokens, and Auth audit history
+are NOT included; restore/recreate Auth identities through a separately planned
+Supabase Auth recovery procedure. Storage object files, Edge Function source,
+Auth provider settings, API keys/secrets, Realtime configuration, and other
+project settings are also NOT included.
 EOF
 
 tar -czf "$WORK/shanz-supabase-$STAMP.tar.gz" -C "$WORK" roles.sql schema.sql data.sql manifest.txt
