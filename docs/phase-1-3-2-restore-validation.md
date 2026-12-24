@@ -33,3 +33,21 @@ The archive manifest states that it does not include Storage object files, manag
 
 ## Remaining workflow maintenance
 The successful run still reports a Node.js 20 deprecation warning for GitHub Actions dependencies. This is a maintenance warning, not the cause of the earlier connection-string failure. Update/pin compatible action versions in a separate reviewed change; do not alter the successful backup workflow without checking current upstream compatibility.
+
+## Zero-cost restore validation path (added 2026-12-24)
+
+A separate manual workflow was added at `.github/workflows/free-restore-validation.yml`.
+It downloads the existing encrypted backup artifact from the specified GitHub Actions run,
+checks its SHA-256 checksum, decrypts it using the repository secret
+`BACKUP_PASSPHRASE`, and attempts a restore into an ephemeral PostgreSQL 17 service
+on a GitHub-hosted runner. The temporary database is destroyed when the job ends.
+It does not connect to or modify the production Supabase project and does not create
+a Supabase branch or project.
+
+To run it: GitHub repository → Actions → "Free isolated Supabase restore validation"
+→ Run workflow → keep backup run ID `51453607403` → Run workflow.
+This workflow requires the encrypted artifact to remain available and the existing
+`BACKUP_PASSPHRASE` Actions secret. A successful job is the evidence required
+before marking the database restore validation complete. If PostgreSQL restore
+fails due to Supabase-specific extensions or roles, preserve the logs and adapt
+the temporary restore environment; do not fall back to production or paid resources.
