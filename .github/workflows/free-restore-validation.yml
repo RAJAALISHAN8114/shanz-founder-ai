@@ -18,7 +18,8 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        image: postgres:17
+        # Match the project's PostgreSQL 17.12 platform image and extensions.
+        image: supabase/postgres:17.12.0.013
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: local_restore_only
@@ -60,10 +61,7 @@ jobs:
           tar -xzf restore.tar.gz -C restore
           for f in roles.sql schema.sql data.sql manifest.txt; do test -s "restore/$f"; done
           echo "PASS: encrypted artifact checksum, decryption, and archive contents verified."
-          # Supabase-managed roles and the extensions namespace are not present
-          # in a vanilla PostgreSQL container. Prepare the namespace before replay.
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
-            -c 'CREATE SCHEMA IF NOT EXISTS extensions;'
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS extensions;'
           python3 - <<'PY'
           import re, subprocess
           sql = open("restore/roles.sql", encoding="utf-8").read()
@@ -87,5 +85,5 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f restore/data.sql
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc \
             "select 'tables=' || count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema');"
-          echo "PASS: database restore completed in an ephemeral GitHub-hosted PostgreSQL 17 service."
+          echo "PASS: database restore completed in an ephemeral Supabase PostgreSQL 17.12 service."
           echo "This temporary database is destroyed when this job ends; production was not touched."
