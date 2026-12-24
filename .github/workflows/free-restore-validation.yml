@@ -90,7 +90,7 @@ jobs:
           source = open("restore/data.sql", encoding="utf-8").read().splitlines()
           output, skipped = [], []
           i = 0
-          copy_re = re.compile(r'^COPY\\s+"?([A-Za-z0-9_]+)"?\."?([A-Za-z0-9_]+)"?\\s*\\(', re.I)
+          copy_re = re.compile(r'^COPY\s+"?([A-Za-z0-9_]+)"?\."?([A-Za-z0-9_]+)"?\s*\(', re.I)
           while i < len(source):
               line = source[i]
               match = copy_re.match(line)
@@ -102,11 +102,11 @@ jobs:
               skipped.append(relation)
               i += 1
               while i < len(source):
-                  if source[i].strip() == r"\\.":
+                  if source[i].strip() == r"\.":
                       i += 1
                       break
                   i += 1
-          open("restore/data-compatible.sql", "w", encoding="utf-8").write("\\n".join(output) + "\\n")
+          open("restore/data-compatible.sql", "w", encoding="utf-8").write("\n".join(output) + "\n")
           print("Skipped platform-managed Auth data blocks:", ", ".join(skipped) if skipped else "none")
           PY
           psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f restore/data-compatible.sql
