@@ -52,20 +52,22 @@ before marking the database restore validation complete. If PostgreSQL restore
 fails due to Supabase-specific extensions or roles, preserve the logs and adapt
 the temporary restore environment; do not fall back to production or paid resources.
 
-## Latest encrypted backup — 2026-12-24
+## Corrected backup and restore scope — 2026-12-24
 
-- Status: GitHub Actions workflow completed successfully.
-- Workflow run: `51630772035` (run #4).
-- Artifact: `shanz-supabase-encrypted-backup`.
-- Artifact ID: `17786507520`.
-- Artifact size: 184,896 bytes.
-- SHA-256 digest: `f3eb493ceddabeeec5632194cba076f6b67d383582d2fec9b9d099533809bf6d`.
-- Artifact expiry: `2026-12-25T17:10:08Z` (2026-12-25 22:10:08 Pakistan time).
-- Workflow steps verified successful: Supabase CLI setup, database export/encryption, and artifact upload.
-- This is a fresh artifact created after excluding `auth.audit_log_entries` rows to avoid the managed-table schema mismatch seen in the temporary restore image. Those audit rows are therefore not part of this backup; the production table was not changed.
+The earlier restore failures were caused by attempting to import platform-managed Auth data into a temporary Supabase image whose Auth schema version did not match the hosted project. The failures included a missing `auth.custom_oauth_providers` relation and a missing `auth.users.email_confirmed_at` column.
 
-## Current restore validation action
+The strategy has now been corrected:
+- Backup script exports schema and data explicitly from `public` only.
+- Supabase-managed Auth, Storage, Realtime, Vault, and extension-managed schemas are excluded from this database archive.
+- Restore validation accepts `public` COPY blocks only. Legacy `auth.*` COPY blocks from older artifacts are discarded; any other unexpected non-public COPY schema is rejected.
+- This avoids claiming that Auth identities or other managed services are included. They require separate recovery procedures.
 
-The isolated restore workflow is ready at `.github/workflows/free-restore-validation.yml`.
-Run it manually from GitHub Actions and enter backup run ID `51630772035`.
-Restore acceptance remains pending until that separate workflow completes successfully and its logs confirm the restore. The workflow targets only an ephemeral GitHub-hosted PostgreSQL service; production Supabase is not a restore target.
+Verified GitHub changes:
+- Backup scope commit: `f5737653216ba7b373d2bfa157476c6805ce5762`
+- Restore workflow hardening: `ade4f86da6b69ec422cf1079cbb9238bb4e325c5`
+- Backup scope documentation: `c5b5730740619ecefc1e9134af282c029e60e104`
+- Android backup documentation: `92ca405c66a769f6b07cfd573466a81e53726c2b`
+
+The old artifact from run `51630772035` was created before the new public-only backup scope and must not be used as final validation of the corrected backup. A fresh manual encrypted backup is required, followed by a restore-validation run using that new backup run ID.
+
+**Status:** code changes committed and fetched back for verification; no new backup/restore run has yet executed. Do not mark restore validation complete until the fresh artifact passes the isolated restore and the resulting public-schema tables/objects are checked. Production has not been modified.
