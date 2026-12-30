@@ -78,6 +78,9 @@ class Default(WorkerEntrypoint):
         if request.headers.get("Authorization") != "Bearer " + token:
             return Response.json({"ok": False, "error": "Unauthorized"}, status=401)
         try:
+            raw_length = request.headers.get("Content-Length")
+            if raw_length and int(raw_length) > 8192:
+                raise Rejected("Request body is too large.")
             data = await request.json()
             if not isinstance(data, dict) or data.get("operation") != "python.expression":
                 raise Rejected("Operation is not allowlisted.")
