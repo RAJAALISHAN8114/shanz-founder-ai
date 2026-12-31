@@ -52,6 +52,26 @@ source is interpreted by an explicit allowlist rather than executed by CPython.
 Do not enable unrestricted native or arbitrary Python execution until a
 disposable per-job microVM or equivalent OS-enforced sandbox is deployed.
 
+## Firecracker microVM worker (implementation branch)
+
+A self-hosted Firecracker worker and Railway forwarding adapter are prepared on
+branch `shanz-firecracker-microvm`. The host worker runs one real CPython
+process per disposable Firecracker microVM, with a dedicated network namespace,
+no guest NIC, Jailer cgroups, guest process/resource limits, bounded stdout and
+stderr, and structured audit events. It is **not deployed or live-tested**
+because a qualifying free KVM host has not been verified.
+
+The current Simafri Free VPS offer (0.5 vCPU / 512 MiB RAM) is below the worker's
+minimum host profile and does not promise `/dev/kvm`. Render Sandboxes are
+metered. Vercel Hobby Sandbox has free allowances but is restricted to
+personal/non-commercial projects. Do not use it for SHANZ TECH production.
+
+To enable later, configure Railway secrets `MICROVM_WORKER_URL`,
+`MICROVM_WORKER_TOKEN`, `MICROVM_ACCESS_CLIENT_ID`, and
+`MICROVM_ACCESS_CLIENT_SECRET`. If any microVM setting is supplied without
+the full set, `python.execute` fails closed. Without these settings, the
+existing restricted AST interpreter remains active.
+
 ## Cloudflare control plane
 
 The Cloudflare Worker `shanz-runtime-control` is the gateway. It checks the
