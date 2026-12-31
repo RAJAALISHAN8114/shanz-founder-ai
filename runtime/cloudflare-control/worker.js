@@ -3,12 +3,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://royal-math-c1d4.rajaalishansafeer118.workers.dev",
   "https://cold-cake-0c07.rajaalishansafeer118.workers.dev"
 ]);
-const ALLOWED_OPERATIONS = new Set([
-  "python.version",
-  "math.calculate",
-  "hash.sha256",
-  "json.validate"
-]);
+const ALLOWED_OPERATIONS = new Set(["python.version", "math.calculate", "hash.sha256", "json.validate"]);
 const MAX_BODY_BYTES = 8192;
 
 function responseJson(data, status = 200, origin = null) {
@@ -20,15 +15,12 @@ function responseJson(data, status = 200, origin = null) {
   if (origin && ALLOWED_ORIGINS.has(origin)) {
     headers.set("access-control-allow-origin", origin);
     headers.set("vary", "Origin");
-    headers.set("access-control-allow-credentials", "false");
   }
   return new Response(JSON.stringify(data), { status, headers });
 }
 
 function corsPreflight(origin) {
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) {
-    return new Response(null, { status: 403 });
-  }
+  if (!origin || !ALLOWED_ORIGINS.has(origin)) return new Response(null, { status: 403 });
   return new Response(null, {
     status: 204,
     headers: {
@@ -48,9 +40,7 @@ export default {
     if (origin && !ALLOWED_ORIGINS.has(origin)) {
       return responseJson({ ok: false, error: "origin_not_allowed" }, 403);
     }
-    if (request.method === "OPTIONS") {
-      return corsPreflight(origin);
-    }
+    if (request.method === "OPTIONS") return corsPreflight(origin);
 
     if (url.pathname === "/health" && request.method === "GET") {
       try {
@@ -120,7 +110,7 @@ export default {
     }
 
     const runtimeBase = (env.PYTHON_RUNTIME_URL || "").replace(/\/+$/, "");
-    if (!runtimeBase || !env.PYTHON_RUNTIME_TOKEN) {
+    if (!runtimeBase) {
       return responseJson({ ok: false, error: "runtime_not_configured" }, 503, origin);
     }
 
@@ -130,7 +120,7 @@ export default {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "authorization": "Bearer " + env.PYTHON_RUNTIME_TOKEN,
+          "authorization": authorization,
           "x-shanz-request-id": requestId
         },
         body: JSON.stringify({ operation: body.operation, payload: body.payload }),
