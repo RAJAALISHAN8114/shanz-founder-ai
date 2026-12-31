@@ -24,6 +24,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from worker_security import (WorkerIdentityError, authenticate_worker,
+                             authorize_operation, worker_lock, worker_workspace)
+
 SERVICE_NAME = "shanz-python-worker-runtime"
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_PUBLISHABLE_KEY = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
@@ -430,6 +433,9 @@ class Handler(BaseHTTPRequestHandler):
                 "mode": "capability-isolated-ast-interpreter",
                 "founder_auth": bool(SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY),
                 "arbitrary_host_python_execution": False,
+                "worker_identity_required": True,
+                "worker_registry_configured": bool(os.environ.get("SHANZ_PYTHON_WORKER_REGISTRY")),
+                "workspace_isolation": "per-worker-private-directory",
                 "limits": {
                     "source_bytes": MAX_SOURCE_BYTES, "wall_timeout_seconds": JOB_TIMEOUT_SECONDS,
                     "instruction_steps": MAX_STEPS, "loop_items": MAX_LOOP_ITEMS,
@@ -479,6 +485,22 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"ok": False, "error": str(exc)[:160], "request_id": request_id})
             return
 
+        try:
+            worker = authenticate_worker(
+                self.headers.get("X-Shanz-Worker-ID", ""),
+                self.headers.get("X-Shanz-Worker-Token", ""),
+            )
+            authorize_operation(worker, operation_name)
+            worker_workspace(worker["worker_id"])
+        except WorkerIdentityError as exc:
+            reason = str(exc)
+            status = 503 if reason == "worker_registry_not_configured" else 403
+            audit("job_denied", request_id=request_id, founder_id=founder_id,
+                  worker_id=self.headers.get("X-Shanz-Worker-ID", "")[:32],
+                  reason=reason)
+            self._send(status, {"ok": False, "error": reason, "request_id": request_id})
+            return
+
         if not JOB_SLOTS.acquire(blocking=False):
             audit("job_rejected", request_id=request_id, founder_id=founder_id, reason="concurrency_limit")
             self._send(429, {"ok": False, "error": "runtime_busy", "retry_after_seconds": 2, "request_id": request_id})
@@ -488,24 +510,31 @@ class Handler(BaseHTTPRequestHandler):
         source = payload.get("code", "") if operation_name == "python.execute" else ""
         code_hash = hashlib.sha256(source.encode("utf-8")).hexdigest() if isinstance(source, str) else None
         audit("job_started", request_id=request_id, founder_id=founder_id,
+              worker_id=worker["worker_id"], worker_role=worker["role"],
               operation=operation_name, code_sha256=code_hash)
         try:
-            result = run_operation(operation_name, payload)
+            with worker_lock(worker["worker_id"]):
+                result = run_operation(operation_name, payload)
             duration_ms = round((time.monotonic() - started) * 1000, 2)
             audit("job_finished", request_id=request_id, founder_id=founder_id,
+                  worker_id=worker["worker_id"], worker_role=worker["role"],
                   operation=operation_name, status="success", duration_ms=duration_ms,
                   output_bytes=len(json.dumps(result, ensure_ascii=False).encode("utf-8")))
-            self._send(200, {"ok": True, "request_id": request_id, "operation": operation_name, "result": result})
+            self._send(200, {"ok": True, "request_id": request_id, "operation": operation_name,
+                             "worker_id": worker["worker_id"], "worker_role": worker["role"],
+                             "result": result})
         except (JobError, SyntaxError, ZeroDivisionError, OverflowError, TypeError, ValueError) as exc:
             duration_ms = round((time.monotonic() - started) * 1000, 2)
             error = str(exc)[:180]
             audit("job_finished", request_id=request_id, founder_id=founder_id,
+                  worker_id=worker["worker_id"], worker_role=worker["role"],
                   operation=operation_name, status="failed", duration_ms=duration_ms,
                   error=type(exc).__name__)
             self._send(422, {"ok": False, "request_id": request_id, "error": error})
         except Exception:
             duration_ms = round((time.monotonic() - started) * 1000, 2)
             audit("job_finished", request_id=request_id, founder_id=founder_id,
+                  worker_id=worker["worker_id"], worker_role=worker["role"],
                   operation=operation_name, status="internal_error", duration_ms=duration_ms)
             self._send(500, {"ok": False, "request_id": request_id, "error": "internal_error"})
         finally:
