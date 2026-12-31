@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+mkdir -p /run/netns
 failed=0
 check() { label="$1"; shift; if "$@"; then echo "PASS $label"; else echo "FAIL $label"; failed=1; fi; }
 check "Linux host" test "$(uname -s)" = Linux
