@@ -282,8 +282,9 @@ class PythonJob:
         raise JobError("Unsupported Python syntax: " + type(node).__name__)
 
     def assign(self, target, value):
-        if not isinstance(target, ast.Name) or target.id.startswith("_"):
-            raise JobError("Only simple variable assignment is supported.")
+        if (not isinstance(target, ast.Name) or target.id.startswith("_")
+                or target.id in ("True", "False", "None")):
+            raise JobError("Only simple non-reserved variable assignment is supported.")
         self.env[target.id] = validate_value(value)
 
     def statements(self, nodes):
@@ -304,8 +305,6 @@ class PythonJob:
                     raise JobError("Augmented assignment requires an existing simple variable.")
                 if type(node.op) not in BINARY_OPS:
                     raise JobError("Augmented operator is not supported.")
-                fake = type("OperatorNode", (), {})()
-                fake.__class__ = type(node.op)
                 left = self.env[node.target.id]
                 right = self.expression(node.value)
                 if isinstance(node.op, ast.Add): result = validate_value(left + right)
@@ -378,7 +377,10 @@ def run_operation(operation_name, payload):
     if operation_name == "python.version":
         return {"version": sys.version.split()[0], "implementation": "CPython"}
     if operation_name == "math.calculate":
-        source = "print(" + str(payload.get("expression", "")) + ")"
+        expression = payload.get("expression")
+        if not isinstance(expression, str) or not expression or len(expression) > 256:
+            raise JobError("Provide a short numeric expression.")
+        source = "print(" + expression + ")"
         job = PythonJob(source)
         return job.run()
     if operation_name == "hash.sha256":
