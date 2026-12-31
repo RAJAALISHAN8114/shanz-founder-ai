@@ -1,0 +1,31 @@
+[Unit]
+Description=SHANZ one-shot CPython job agent over Firecracker vsock
+After=local-fs.target
+Before=multi-user.target
+
+[Service]
+Type=simple
+User=shanzguest
+Group=shanzguest
+ExecStart=/usr/bin/python3 -I -S /opt/shanz/guest_agent.py
+Restart=no
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/tmp
+TemporaryFileSystem=/tmp:rw,size=64M
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_VSOCK
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictRealtime=true
+LimitNOFILE=32
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target
