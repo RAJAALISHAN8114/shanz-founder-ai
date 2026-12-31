@@ -155,10 +155,12 @@ def bounded_binary(op, left, right):
         raise JobError("Exponent limit exceeded.")
     if isinstance(op, ast.Mult):
         if isinstance(left, (str, list, tuple)) and isinstance(right, int):
-            if len(left) * max(0, right) > MAX_COLLECTION_ITEMS if not isinstance(left, str) else len(left) * max(0, right) > MAX_VALUE_BYTES:
+            limit = MAX_VALUE_BYTES if isinstance(left, str) else MAX_COLLECTION_ITEMS
+            if len(left) * max(0, right) > limit:
                 raise JobError("Repeated value size limit exceeded.")
         if isinstance(right, (str, list, tuple)) and isinstance(left, int):
-            if len(right) * max(0, left) > MAX_COLLECTION_ITEMS if not isinstance(right, str) else len(right) * max(0, left) > MAX_VALUE_BYTES:
+            limit = MAX_VALUE_BYTES if isinstance(right, str) else MAX_COLLECTION_ITEMS
+            if len(right) * max(0, left) > limit:
                 raise JobError("Repeated value size limit exceeded.")
     result = BINARY_OPS[type(op)](left, right)
     return validate_value(result)
