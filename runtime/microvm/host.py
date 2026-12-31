@@ -90,12 +90,16 @@ def connect_guest(vsock_path,deadline):
 def run_microvm(code,request_id):
     job_id=uuid.uuid4().hex
     uid=30000+(int(job_id[:4],16)%20000); gid=uid
-    root=prepare_jail(job_id,uid,gid)
-    api=root/"run"/"firecracker.socket"; vsock=root/"run"/"vsock.sock"
-    proc=None; started=time.monotonic()
+    netns_name="shanz-"+job_id[:16]
+    netns_path=Path("/run/netns")/netns_name
+    root=None; proc=None; started=time.monotonic()
     try:
+        subprocess.run(["ip","netns","add",netns_name],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        subprocess.run(["ip","-n",netns_name,"link","set","lo","down"],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        root=prepare_jail(job_id,uid,gid)
+        api=root/"run"/"firecracker.socket"; vsock=root/"run"/"vsock.sock"
         args=[JAILER,"--id",job_id,"--exec-file",FIRECRACKER,"--uid",str(uid),"--gid",str(gid),
-              "--chroot-base-dir",str(JAILER_BASE),"--cgroup-version","2",
+              "--chroot-base-dir",str(JAILER_BASE),"--netns",str(netns_path),"--cgroup-version","2",
               "--cgroup","memory.max="+str(HOST_CGROUP_MEMORY),
               "--cgroup","cpu.max="+HOST_CGROUP_CPU,"--cgroup","pids.max=64",
               "--resource-limit","fsize=104857600","--resource-limit","no-file=256",
@@ -125,7 +129,8 @@ def run_microvm(code,request_id):
             except Exception:
                 try: os.killpg(proc.pid,signal.SIGKILL)
                 except ProcessLookupError: pass
-        shutil.rmtree(root.parent,ignore_errors=True)
+        if root is not None: shutil.rmtree(root.parent,ignore_errors=True)
+        subprocess.run(["ip","netns","del",netns_name],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
 class Handler(BaseHTTPRequestHandler):
     server_version="SHANZ-MicroVM/1.0"
@@ -136,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options","nosniff"); self.end_headers(); self.wfile.write(data)
     def do_GET(self):
         if self.path!="/health": self.send_json(404,{"ok":False,"error":"not_found"}); return
-        ready=bool(API_TOKEN and os.access("/dev/kvm",os.R_OK|os.W_OK) and KERNEL.is_file() and ROOTFS.is_file())
+        ready=bool(API_TOKEN and os.access("/dev/kvm",os.R_OK|os.W_OK) and os.access(FIRECRACKER,os.X_OK) and os.access(JAILER,os.X_OK) and KERNEL.is_file() and ROOTFS.is_file())
         self.send_json(200,{"ok":True,"service":SERVICE,"backend":"firecracker-kvm","ready":ready,
             "network":"no-guest-nic","limits":{"vcpus":1,"memory_mib":GUEST_RAM_MIB,
             "job_timeout_seconds":JOB_TIMEOUT,"source_bytes":MAX_CODE,"output_bytes":MAX_OUTPUT,"concurrency":1}})
