@@ -2,23 +2,26 @@
 """SHANZ Python Worker Runtime — restricted, allowlisted execution API.
 
 This service deliberately does NOT execute arbitrary submitted Python source.
-It exposes a small set of bounded operations until a stronger per-job sandbox
-is deployed. Secrets are read only from environment variables.
+It exposes bounded operations and verifies the Founder session with Supabase
+Auth on every task request. Secrets are never stored in source code.
 """
 import ast
 import hashlib
-import hmac
 import json
 import math
 import os
 import operator
 import sys
 import uuid
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 SERVICE_NAME = "shanz-python-worker-runtime"
-RUNTIME_TOKEN = os.environ.get("SHANZ_RUNTIME_TOKEN", "")
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+SUPABASE_PUBLISHABLE_KEY = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
+FOUNDER_USER_ID = os.environ.get("FOUNDER_USER_ID", "51fb05d1-d483-435e-afce-5deca2713b49")
 PORT = int(os.environ.get("PORT", "8080"))
 MAX_BODY_BYTES = 8192
 MAX_TEXT_BYTES = 4096
@@ -34,6 +37,32 @@ _BINARY_OPS = {
     ast.Pow: operator.pow,
 }
 _UNARY_OPS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+
+def verify_founder(authorization):
+    if not SUPABASE_URL or not SUPABASE_PUBLISHABLE_KEY:
+        return "not_configured"
+    if not authorization.startswith("Bearer ") or len(authorization) > 8192:
+        return "unauthorized"
+    request = Request(
+        SUPABASE_URL + "/auth/v1/user",
+        headers={
+            "apikey": SUPABASE_PUBLISHABLE_KEY,
+            "Authorization": authorization,
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=6) as response:
+            user = json.loads(response.read(16384).decode("utf-8"))
+    except HTTPError as exc:
+        return "unauthorized" if exc.code in (400, 401, 403) else "auth_unavailable"
+    except (URLError, TimeoutError, OSError, ValueError):
+        return "auth_unavailable"
+    if not isinstance(user, dict) or user.get("id") != FOUNDER_USER_ID:
+        return "not_founder"
+    return "ok"
 
 
 def _bounded_number(value):
@@ -113,6 +142,7 @@ class Handler(BaseHTTPRequestHandler):
                 "service": SERVICE_NAME,
                 "runtime": "python",
                 "mode": "restricted-allowlist",
+                "founder_auth": bool(SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY),
                 "arbitrary_code_execution": False,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             })
@@ -128,13 +158,18 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         request_id = self.headers.get("X-Shanz-Request-ID", "")[:64] or str(uuid.uuid4())
-        authorization = self.headers.get("Authorization", "")
-        supplied = authorization[7:] if authorization.startswith("Bearer ") else ""
-        if not RUNTIME_TOKEN:
-            self._send(503, {"ok": False, "error": "runtime_secret_not_configured", "request_id": request_id})
+        auth_state = verify_founder(self.headers.get("Authorization", ""))
+        if auth_state == "not_configured":
+            self._send(503, {"ok": False, "error": "founder_auth_not_configured", "request_id": request_id})
             return
-        if not supplied or not hmac.compare_digest(supplied, RUNTIME_TOKEN):
+        if auth_state == "auth_unavailable":
+            self._send(503, {"ok": False, "error": "auth_service_unavailable", "request_id": request_id})
+            return
+        if auth_state == "unauthorized":
             self._send(401, {"ok": False, "error": "unauthorized", "request_id": request_id})
+            return
+        if auth_state == "not_founder":
+            self._send(403, {"ok": False, "error": "founder_only", "request_id": request_id})
             return
 
         content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
@@ -171,7 +206,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    if not RUNTIME_TOKEN:
-        print("SHANZ_RUNTIME_TOKEN is required; the service will start health-only.", flush=True)
     print("Starting SHANZ Python Worker Runtime on port %s" % PORT, flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
