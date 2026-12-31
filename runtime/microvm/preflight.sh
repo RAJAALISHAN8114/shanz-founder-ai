@@ -9,6 +9,7 @@ check "cgroup v2 mounted" sh -c 'grep -q cgroup2 /proc/mounts'
 check "cgroup controllers available" sh -c 'grep -qw cpu /sys/fs/cgroup/cgroup.controllers && grep -qw memory /sys/fs/cgroup/cgroup.controllers && grep -qw pids /sys/fs/cgroup/cgroup.controllers'
 check "Firecracker executable" test -x /usr/local/bin/firecracker
 check "Jailer executable" test -x /usr/local/bin/jailer
+check "iproute2 network namespace tool" sh -c "command -v ip >/dev/null"
 check "Guest kernel image present" test -r /var/lib/shanz-microvm/vmlinux
 check "Guest rootfs image present" test -r /var/lib/shanz-microvm/guest-rootfs.ext4
 check "At least 2 GiB host RAM" sh -c '[ "$(awk "/MemTotal/ {print int(\\$2/1024)}" /proc/meminfo)" -ge 2048 ]'
