@@ -1,0 +1,31 @@
+[Unit]
+Description=SHANZ Firecracker microVM Python worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=-/etc/shanz-microvm/worker.env
+ExecStartPre=/opt/shanz-microvm/preflight.sh
+ExecStart=/usr/bin/python3 -I /opt/shanz-microvm/host.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/jailer /var/lib/shanz-microvm
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=false
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+LimitNOFILE=1024
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target
