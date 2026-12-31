@@ -2,8 +2,8 @@
 
 ## What is enforced
 
-- Every `POST /v1/run` request must pass the existing Founder authentication and a separate worker identity.
-- Required headers: `X-Shanz-Worker-ID` and `X-Shanz-Worker-Token`.
+- Worker-originated `POST /v1/run` requests must pass a separate per-worker identity. Founder-originated requests retain the existing Founder authentication path.
+- Worker requests use headers: `X-Shanz-Worker-ID` and `X-Shanz-Worker-Token`. A worker does not receive or reuse the Founder's bearer token.
 - Worker IDs follow the company-wide `SHA-0001` format.
 - Each worker has an individually provisioned random token. Only its SHA-256 digest is stored in the runtime registry.
 - The registry is read from `SHANZ_PYTHON_WORKER_REGISTRY` (JSON secret environment variable).
@@ -46,7 +46,11 @@ Create a different high-entropy token for each approved Python specialist outsid
 
 Never commit real worker tokens, token digests, user data, or production secrets. A disabled worker must have `enabled: false` or be removed from the registry. Missing or invalid registry configuration fails closed (503); unknown, disabled, invalid, or out-of-role workers are denied.
 
-The caller must send the worker's raw token in `X-Shanz-Worker-Token` and its company ID in `X-Shanz-Worker-ID`. Do not log or expose the token.
+The worker caller must send its raw token in `X-Shanz-Worker-Token` and its company ID in `X-Shanz-Worker-ID`. Do not log or expose the token. Founder requests without worker headers continue to use the existing Founder bearer-token check.
+
+## Current worker roster audit (read-only)
+
+The current Supabase tool-access table contains 242 Python primary-tool mappings, but these are spread across 10 different tool profiles and departments. That mapping is not proof that all those workers are Python specialists. The clearest current specialist candidates are 45 `software_development` and 5 `data_analytics` profiles; only two of those 50 are currently marked active. The remaining profiles include operations, finance, customer support, research, publishing, leadership, audit, and other non-Python roles. Do not grant Python execution to all 242 rows. Final per-worker role assignment and token provisioning require the Founder-approved roster and must be done individually.
 
 ## Runtime and deployment status
 
