@@ -29,9 +29,11 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_PUBLISHABLE_KEY = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
 FOUNDER_USER_ID = os.environ.get("FOUNDER_USER_ID", "51fb05d1-d483-435e-afce-5deca2713b49")
 PORT = int(os.environ.get("PORT", "8080"))
+MICROVM_WORKER_URL = os.environ.get("MICROVM_WORKER_URL", "").rstrip("/")
+MICROVM_WORKER_TOKEN = os.environ.get("MICROVM_WORKER_TOKEN", "")
 
-MAX_BODY_BYTES = 8192
-MAX_SOURCE_BYTES = 4096
+MAX_BODY_BYTES = 65536
+MAX_SOURCE_BYTES = 48 * 1024
 MAX_AST_NODES = 256
 MAX_STEPS = 20000
 MAX_LOOP_ITEMS = 1000
@@ -62,6 +64,10 @@ class JobError(Exception):
 
 
 class JobTimeout(JobError):
+    pass
+
+
+class MicroVMUnavailable(JobError):
     pass
 
 
@@ -375,7 +381,30 @@ class PythonJob:
         }
 
 
-def run_operation(operation_name, payload):
+def execute_microvm(source, request_id):
+    if not MICROVM_WORKER_URL or len(MICROVM_WORKER_TOKEN) < 32:
+        raise MicroVMUnavailable("microvm_worker_not_configured")
+    endpoint = MICROVM_WORKER_URL + "/v1/execute"
+    body = json.dumps({"code": source}, separators=(",", ":")).encode("utf-8")
+    request = Request(endpoint, data=body, headers={
+        "Authorization": "Bearer " + MICROVM_WORKER_TOKEN,
+        "X-Shanz-Request-ID": request_id or str(uuid.uuid4()),
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }, method="POST")
+    try:
+        with urlopen(request, timeout=25) as response:
+            result = json.loads(response.read(65536).decode("utf-8"))
+    except HTTPError as exc:
+        raise MicroVMUnavailable("microvm_worker_http_" + str(exc.code))
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise MicroVMUnavailable("microvm_worker_unavailable")
+    if not isinstance(result, dict) or result.get("ok") is not True or not isinstance(result.get("result"), dict):
+        raise MicroVMUnavailable("microvm_worker_invalid_response")
+    return result["result"]
+
+
+def run_operation(operation_name, payload, request_id=None):
     if operation_name == "python.version":
         return {"version": sys.version.split()[0], "implementation": "CPython"}
     if operation_name == "math.calculate":
@@ -405,8 +434,12 @@ def run_operation(operation_name, payload):
             raise JobError("Python code is required.")
         if len(source.encode("utf-8")) > MAX_SOURCE_BYTES:
             raise JobError("Python source exceeds 4096 bytes.")
+        if MICROVM_WORKER_URL or MICROVM_WORKER_TOKEN:
+            return execute_microvm(source, request_id)
         job = PythonJob(source)
-        return job.run()
+        result = job.run()
+        result["execution_mode"] = "restricted_ast_interpreter"
+        return result
     raise JobError("Operation is not in the runtime allowlist.")
 
 
@@ -427,7 +460,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/health":
             self._send(200, {
                 "ok": True, "service": SERVICE_NAME, "runtime": "python",
-                "mode": "capability-isolated-ast-interpreter",
+                "mode": ("firecracker-microvm-cpython" if MICROVM_WORKER_URL and len(MICROVM_WORKER_TOKEN) >= 32 else "capability-isolated-ast-interpreter"),
+                "microvm_worker_configured": bool(MICROVM_WORKER_URL and len(MICROVM_WORKER_TOKEN) >= 32),
+                "isolated_cpython_enabled": bool(MICROVM_WORKER_URL and len(MICROVM_WORKER_TOKEN) >= 32),
                 "founder_auth": bool(SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY),
                 "arbitrary_host_python_execution": False,
                 "limits": {
@@ -490,12 +525,18 @@ class Handler(BaseHTTPRequestHandler):
         audit("job_started", request_id=request_id, founder_id=founder_id,
               operation=operation_name, code_sha256=code_hash)
         try:
-            result = run_operation(operation_name, payload)
+            result = run_operation(operation_name, payload, request_id)
             duration_ms = round((time.monotonic() - started) * 1000, 2)
             audit("job_finished", request_id=request_id, founder_id=founder_id,
                   operation=operation_name, status="success", duration_ms=duration_ms,
                   output_bytes=len(json.dumps(result, ensure_ascii=False).encode("utf-8")))
             self._send(200, {"ok": True, "request_id": request_id, "operation": operation_name, "result": result})
+        except MicroVMUnavailable as exc:
+            duration_ms = round((time.monotonic() - started) * 1000, 2)
+            audit("job_finished", request_id=request_id, founder_id=founder_id,
+                  operation=operation_name, status="microvm_unavailable",
+                  duration_ms=duration_ms, error=type(exc).__name__)
+            self._send(503, {"ok": False, "request_id": request_id, "error": "microvm_worker_unavailable"})
         except (JobError, SyntaxError, ZeroDivisionError, OverflowError, TypeError, ValueError) as exc:
             duration_ms = round((time.monotonic() - started) * 1000, 2)
             error = str(exc)[:180]
