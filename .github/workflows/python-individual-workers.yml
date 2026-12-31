@@ -1,0 +1,30 @@
+name: Python Individual Worker Runtime
+
+on:
+  push:
+    branches:
+      - shanz-python-individual-runtime
+    paths:
+      - "runtime/python/**"
+      - ".github/workflows/python-individual-workers.yml"
+  pull_request:
+    paths:
+      - "runtime/python/**"
+      - ".github/workflows/python-individual-workers.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run complete Python runtime test suite
+        working-directory: runtime/python
+        run: python -m unittest discover -v
+      - name: Compile runtime modules
+        working-directory: runtime/python
+        run: python -m py_compile app.py worker_security.py
