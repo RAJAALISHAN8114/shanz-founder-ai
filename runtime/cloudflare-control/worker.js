@@ -3,7 +3,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://royal-math-c1d4.rajaalishansafeer118.workers.dev",
   "https://cold-cake-0c07.rajaalishansafeer118.workers.dev"
 ]);
-const ALLOWED_OPERATIONS = new Set(["python.version", "math.calculate", "hash.sha256", "json.validate"]);
+const ALLOWED_OPERATIONS = new Set(["python.version", "python.execute", "math.calculate", "hash.sha256", "json.validate"]);
 const MAX_BODY_BYTES = 8192;
 
 function responseJson(data, status = 200, origin = null) {
