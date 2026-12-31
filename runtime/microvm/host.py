@@ -18,7 +18,7 @@ GUEST_PORT=5000
 GUEST_RAM_MIB=512
 HOST_CGROUP_MEMORY=805306368
 HOST_CGROUP_CPU="100000 100000"
-JOB_TIMEOUT=25
+JOB_TIMEOUT=26
 MAX_BODY=64*1024
 MAX_CODE=48*1024
 MAX_OUTPUT=24*1024
@@ -35,8 +35,8 @@ class UnixHTTPConnection(http.client.HTTPConnection):
         self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
         self.sock.settimeout(self.timeout); self.sock.connect(str(self.path))
 
-def fc_api(sock_path,method,path,body=None):
-    conn=UnixHTTPConnection(sock_path,2)
+def fc_api(sock_path,method,path,body=None,timeout=1):
+    conn=UnixHTTPConnection(sock_path,timeout)
     data=None if body is None else json.dumps(body,separators=(",",":"))
     conn.request(method,path,body=data,headers={"Content-Type":"application/json"} if data else {})
     response=conn.getresponse(); raw=response.read(8192); status=response.status; conn.close()
@@ -92,7 +92,7 @@ def run_microvm(code,request_id):
     uid=30000+(int(job_id[:4],16)%20000); gid=uid
     netns_name="shanz-"+job_id[:16]
     netns_path=Path("/run/netns")/netns_name
-    root=None; proc=None; started=time.monotonic()
+    root=None; proc=None; started=time.monotonic(); deadline=started+JOB_TIMEOUT
     try:
         subprocess.run(["ip","netns","add",netns_name],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         subprocess.run(["ip","-n",netns_name,"link","set","lo","down"],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -106,7 +106,7 @@ def run_microvm(code,request_id):
               "--new-pid-ns","--","--api-sock","/run/firecracker.socket"]
         proc=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL,close_fds=True,start_new_session=True)
-        wait_api(api,proc,time.monotonic()+5)
+        wait_api(api,proc,min(deadline,time.monotonic()+5))
         fc_api(api,"PUT","/machine-config",{"vcpu_count":1,"mem_size_mib":GUEST_RAM_MIB,"smt":False})
         fc_api(api,"PUT","/boot-source",{"kernel_image_path":"/vmlinux",
               "boot_args":"reboot=k panic=1 pci=off quiet loglevel=1 systemd.volatile=state"})
@@ -114,7 +114,9 @@ def run_microvm(code,request_id):
               "is_root_device":True,"is_read_only":True})
         fc_api(api,"PUT","/vsock",{"guest_cid":3,"uds_path":"/run/vsock.sock"})
         fc_api(api,"PUT","/actions",{"action_type":"InstanceStart"})
-        guest=connect_guest(vsock,time.monotonic()+7)
+        if time.monotonic() >= deadline: raise TimeoutError("microvm_lifecycle_deadline_exceeded")
+        guest=connect_guest(vsock,min(deadline,time.monotonic()+7))
+        guest.settimeout(max(0.1,deadline-time.monotonic()))
         with guest:
             guest.sendall(json.dumps({"code":code},separators=(",",":")).encode("utf-8")+b"\n")
             response=json.loads(recv_line(guest,64*1024).decode("utf-8"))
@@ -144,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
         ready=bool(API_TOKEN and os.access("/dev/kvm",os.R_OK|os.W_OK) and os.access(FIRECRACKER,os.X_OK) and os.access(JAILER,os.X_OK) and KERNEL.is_file() and ROOTFS.is_file())
         self.send_json(200,{"ok":True,"service":SERVICE,"backend":"firecracker-kvm","ready":ready,
             "network":"no-guest-nic","limits":{"vcpus":1,"memory_mib":GUEST_RAM_MIB,
-            "job_timeout_seconds":JOB_TIMEOUT,"source_bytes":MAX_CODE,"output_bytes":MAX_OUTPUT,"concurrency":1}})
+            "lifecycle_budget_seconds":JOB_TIMEOUT,"guest_job_timeout_seconds":8,"source_bytes":MAX_CODE,"output_bytes":MAX_OUTPUT,"concurrency":1}})
     def do_POST(self):
         if self.path!="/v1/execute": self.send_json(404,{"ok":False,"error":"not_found"}); return
         supplied=self.headers.get("Authorization","")
