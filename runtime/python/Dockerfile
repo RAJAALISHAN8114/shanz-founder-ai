@@ -1,7 +1,7 @@
 FROM python:3.12-slim AS test
 WORKDIR /test
-COPY app.py test_app.py ./
-RUN python -m unittest -v && touch /test/tests-passed
+COPY app.py test_app.py worker_security.py test_worker_security.py ./
+RUN python -m unittest discover -v && touch /test/tests-passed
 
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
