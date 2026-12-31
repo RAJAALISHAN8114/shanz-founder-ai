@@ -11,6 +11,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY --from=test /test/tests-passed /app/tests-passed
 COPY app.py /app/app.py
+COPY worker_security.py /app/worker_security.py
 
 # Run the API as an unprivileged user. Submitted source is interpreted by an
 # allowlisted AST engine; it is never run by the host interpreter or a shell.
