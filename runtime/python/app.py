@@ -474,7 +474,7 @@ class Handler(BaseHTTPRequestHandler):
                 "founder_auth": bool(SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY),
                 "arbitrary_host_python_execution": False,
                 "limits": {
-                    "source_bytes": MAX_SOURCE_BYTES, "wall_timeout_seconds": JOB_TIMEOUT_SECONDS,
+                    "source_bytes": MAX_SOURCE_BYTES, "wall_timeout_seconds": (8 if MICROVM_CONFIGURED else JOB_TIMEOUT_SECONDS),
                     "instruction_steps": MAX_STEPS, "loop_items": MAX_LOOP_ITEMS,
                     "output_bytes": MAX_OUTPUT_BYTES, "concurrent_jobs": (1 if MICROVM_CONFIGURED else MAX_CONCURRENT_JOBS),
                     "memory_mb_container": 250,
