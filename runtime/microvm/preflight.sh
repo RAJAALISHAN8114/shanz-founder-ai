@@ -13,6 +13,8 @@ check "iproute2 network namespace tool" sh -c "command -v ip >/dev/null"
 check "Guest kernel image present" test -r /var/lib/shanz-microvm/vmlinux
 check "Guest rootfs image present" test -r /var/lib/shanz-microvm/guest-rootfs.ext4
 check "At least 2 GiB host RAM" sh -c '[ "$(awk "/MemTotal/ {print int(\$2/1024)}" /proc/meminfo)" -ge 2048 ]'
+check "Host cgroup memory limit at least 2 GiB" sh -c 'm=$(cat /sys/fs/cgroup/memory.max); [ "$m" = max ] || [ "$m" -ge 2147483648 ]'
+check "Host cgroup CPU quota at least 1 CPU" sh -c 'read q p < /sys/fs/cgroup/cpu.max; [ "$q" = max ] || [ "$q" -ge "$p" ]'
 check "At least 2 GiB free image/jail disk" sh -c '[ "$(df -Pk /var/lib/shanz-microvm | awk "NR==2 {print int(\\$4/1024/1024)}")" -ge 2 ]'
 if [ "$failed" -ne 0 ]; then
   echo "Host is NOT ready for Firecracker. Do not substitute privileged Docker or ordinary containers."
