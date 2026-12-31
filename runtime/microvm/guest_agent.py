@@ -4,6 +4,7 @@ import json, os, resource, signal, socket, subprocess, sys, tempfile, time
 
 PORT=5000
 MAX_REQUEST=64*1024
+MAX_RESPONSE=48*1024
 MAX_CODE=48*1024
 JOB_TIMEOUT=8
 OUTPUT_LIMIT=24*1024
@@ -69,7 +70,12 @@ def main():
         req=json.loads(recv_line(conn,MAX_REQUEST).decode("utf-8"))
         result=execute(req.get("code"))
         response=json.dumps({"ok":True,"result":result},separators=(",",":")).encode()
-        if len(response)>MAX_REQUEST: response=b'{"ok":false,"error":"response_limit_exceeded"}'
+        while len(response)>MAX_RESPONSE and (result.get("stdout") or result.get("stderr")):
+            result["stdout"]=result.get("stdout","")[:len(result.get("stdout",""))//2]
+            result["stderr"]=result.get("stderr","")[:len(result.get("stderr",""))//2]
+            result["output_truncated"]=True
+            response=json.dumps({"ok":True,"result":result},separators=(",",":")).encode()
+        if len(response)>MAX_RESPONSE: response=b'{"ok":false,"error":"response_limit_exceeded"}'
         conn.sendall(response+b"\n")
     server.close()
 
