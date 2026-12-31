@@ -406,7 +406,10 @@ def execute_microvm(source, request_id):
         raise MicroVMUnavailable("microvm_worker_unavailable")
     if not isinstance(result, dict) or result.get("ok") is not True or not isinstance(result.get("result"), dict):
         raise MicroVMUnavailable("microvm_worker_invalid_response")
-    return result["result"]
+    job_result = result["result"]
+    if job_result.get("execution_mode") != "firecracker_microvm_cpython":
+        raise MicroVMUnavailable("microvm_worker_execution_mode_mismatch")
+    return job_result
 
 
 def run_operation(operation_name, payload, request_id=None):
@@ -438,7 +441,7 @@ def run_operation(operation_name, payload, request_id=None):
         if not isinstance(source, str) or not source.strip():
             raise JobError("Python code is required.")
         if len(source.encode("utf-8")) > MAX_SOURCE_BYTES:
-            raise JobError("Python source exceeds 4096 bytes.")
+            raise JobError("Python source exceeds 49152 bytes.")
         if MICROVM_WORKER_URL or MICROVM_WORKER_TOKEN or MICROVM_ACCESS_CLIENT_ID or MICROVM_ACCESS_CLIENT_SECRET:
             return execute_microvm(source, request_id)
         job = PythonJob(source)
@@ -473,7 +476,7 @@ class Handler(BaseHTTPRequestHandler):
                 "limits": {
                     "source_bytes": MAX_SOURCE_BYTES, "wall_timeout_seconds": JOB_TIMEOUT_SECONDS,
                     "instruction_steps": MAX_STEPS, "loop_items": MAX_LOOP_ITEMS,
-                    "output_bytes": MAX_OUTPUT_BYTES, "concurrent_jobs": MAX_CONCURRENT_JOBS,
+                    "output_bytes": MAX_OUTPUT_BYTES, "concurrent_jobs": (1 if MICROVM_CONFIGURED else MAX_CONCURRENT_JOBS),
                     "memory_mb_container": 250,
                 },
                 "timestamp": datetime.now(timezone.utc).isoformat(),
