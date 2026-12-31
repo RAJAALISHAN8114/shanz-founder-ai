@@ -90,7 +90,9 @@ filters enabled; never use `--no-seccomp`.
 2. Place the guest kernel at `/var/lib/shanz-microvm/vmlinux` and rootfs at
    `/var/lib/shanz-microvm/guest-rootfs.ext4`. Both must be root-owned and not
    writable by group or other users.
-3. Install `host.py` and `preflight.sh` under `/opt/shanz-microvm/`; install
+3. Create host directories with `sudo install -d -m 0755 /srv/jailer /var/lib/shanz-microvm /run/netns`.
+   Install `host.py` and `preflight.sh` under `/opt/shanz-microvm/`; run
+   `sudo chmod 0755 /opt/shanz-microvm/preflight.sh`; install
    `shanz-microvm-worker.service`.
 4. Create `/etc/shanz-microvm/worker.env` with a random
    `MICROVM_API_TOKEN` (minimum 32 characters). Never place this token in the
