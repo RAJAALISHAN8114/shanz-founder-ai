@@ -18,7 +18,7 @@ GUEST_PORT=5000
 GUEST_RAM_MIB=512
 HOST_CGROUP_MEMORY=805306368
 HOST_CGROUP_CPU="100000 100000"
-JOB_TIMEOUT=14
+JOB_TIMEOUT=25
 MAX_BODY=64*1024
 MAX_CODE=48*1024
 MAX_OUTPUT=24*1024
@@ -58,6 +58,7 @@ def prepare_jail(job_id,uid,gid):
     (root/"run").mkdir(parents=True,exist_ok=False)
     for src,dst in ((KERNEL,root/"vmlinux"),(ROOTFS,root/"rootfs.ext4")):
         if not src.is_file() or src.is_symlink(): raise RuntimeError("guest_image_missing_or_invalid")
+        if not (src.stat().st_mode & 0o444): raise RuntimeError("guest_image_must_be_readable_by_jailer_uid")
         if src.stat().st_uid!=0 or src.stat().st_mode & 0o022:
             raise RuntimeError("guest_images_must_be_root_owned_and_not_group_or_world_writable")
         os.link(src,dst)
@@ -80,6 +81,7 @@ def connect_guest(vsock_path,deadline):
         try:
             sock.connect(str(vsock_path)); sock.sendall(("CONNECT %d\n"%GUEST_PORT).encode("ascii"))
             if not recv_line(sock,128).startswith(b"OK "): raise RuntimeError("guest_vsock_rejected")
+            sock.settimeout(10)
             return sock
         except Exception as exc:
             last=exc; sock.close(); time.sleep(.1)
@@ -111,7 +113,7 @@ def run_microvm(code,request_id):
         guest=connect_guest(vsock,time.monotonic()+7)
         with guest:
             guest.sendall(json.dumps({"code":code},separators=(",",":")).encode("utf-8")+b"\n")
-            response=json.loads(recv_line(guest,MAX_OUTPUT+8192).decode("utf-8"))
+            response=json.loads(recv_line(guest,64*1024).decode("utf-8"))
         if not response.get("ok") or not isinstance(response.get("result"),dict):
             raise RuntimeError("guest_execution_failed")
         result=response["result"]; result["request_id"]=request_id; result["vm_id"]=job_id
@@ -134,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options","nosniff"); self.end_headers(); self.wfile.write(data)
     def do_GET(self):
         if self.path!="/health": self.send_json(404,{"ok":False,"error":"not_found"}); return
-        ready=bool(API_TOKEN and Path("/dev/kvm").exists() and KERNEL.is_file() and ROOTFS.is_file())
+        ready=bool(API_TOKEN and os.access("/dev/kvm",os.R_OK|os.W_OK) and KERNEL.is_file() and ROOTFS.is_file())
         self.send_json(200,{"ok":True,"service":SERVICE,"backend":"firecracker-kvm","ready":ready,
             "network":"no-guest-nic","limits":{"vcpus":1,"memory_mib":GUEST_RAM_MIB,
             "job_timeout_seconds":JOB_TIMEOUT,"source_bytes":MAX_CODE,"output_bytes":MAX_OUTPUT,"concurrency":1}})
