@@ -31,6 +31,9 @@ FOUNDER_USER_ID = os.environ.get("FOUNDER_USER_ID", "51fb05d1-d483-435e-afce-5de
 PORT = int(os.environ.get("PORT", "8080"))
 MICROVM_WORKER_URL = os.environ.get("MICROVM_WORKER_URL", "").rstrip("/")
 MICROVM_WORKER_TOKEN = os.environ.get("MICROVM_WORKER_TOKEN", "")
+MICROVM_ACCESS_CLIENT_ID = os.environ.get("MICROVM_ACCESS_CLIENT_ID", "")
+MICROVM_ACCESS_CLIENT_SECRET = os.environ.get("MICROVM_ACCESS_CLIENT_SECRET", "")
+MICROVM_CONFIGURED = bool(MICROVM_WORKER_URL and len(MICROVM_WORKER_TOKEN) >= 32 and MICROVM_ACCESS_CLIENT_ID and MICROVM_ACCESS_CLIENT_SECRET)
 
 MAX_BODY_BYTES = 65536
 MAX_SOURCE_BYTES = 48 * 1024
@@ -382,7 +385,7 @@ class PythonJob:
 
 
 def execute_microvm(source, request_id):
-    if not MICROVM_WORKER_URL or len(MICROVM_WORKER_TOKEN) < 32:
+    if not MICROVM_CONFIGURED:
         raise MicroVMUnavailable("microvm_worker_not_configured")
     endpoint = MICROVM_WORKER_URL + "/v1/execute"
     body = json.dumps({"code": source}, separators=(",", ":")).encode("utf-8")
@@ -391,6 +394,8 @@ def execute_microvm(source, request_id):
         "X-Shanz-Request-ID": request_id or str(uuid.uuid4()),
         "Content-Type": "application/json",
         "Accept": "application/json",
+        "CF-Access-Client-Id": MICROVM_ACCESS_CLIENT_ID,
+        "CF-Access-Client-Secret": MICROVM_ACCESS_CLIENT_SECRET,
     }, method="POST")
     try:
         with urlopen(request, timeout=25) as response:
@@ -434,7 +439,7 @@ def run_operation(operation_name, payload, request_id=None):
             raise JobError("Python code is required.")
         if len(source.encode("utf-8")) > MAX_SOURCE_BYTES:
             raise JobError("Python source exceeds 4096 bytes.")
-        if MICROVM_WORKER_URL or MICROVM_WORKER_TOKEN:
+        if MICROVM_WORKER_URL or MICROVM_WORKER_TOKEN or MICROVM_ACCESS_CLIENT_ID or MICROVM_ACCESS_CLIENT_SECRET:
             return execute_microvm(source, request_id)
         job = PythonJob(source)
         result = job.run()
@@ -460,9 +465,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/health":
             self._send(200, {
                 "ok": True, "service": SERVICE_NAME, "runtime": "python",
-                "mode": ("firecracker-microvm-cpython" if MICROVM_WORKER_URL and len(MICROVM_WORKER_TOKEN) >= 32 else "capability-isolated-ast-interpreter"),
-                "microvm_worker_configured": bool(MICROVM_WORKER_URL and len(MICROVM_WORKER_TOKEN) >= 32),
-                "isolated_cpython_enabled": bool(MICROVM_WORKER_URL and len(MICROVM_WORKER_TOKEN) >= 32),
+                "mode": ("firecracker-microvm-cpython" if MICROVM_CONFIGURED else "capability-isolated-ast-interpreter"),
+                "microvm_worker_configured": MICROVM_CONFIGURED,
+                "isolated_cpython_enabled": MICROVM_CONFIGURED,
                 "founder_auth": bool(SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY),
                 "arbitrary_host_python_execution": False,
                 "limits": {
