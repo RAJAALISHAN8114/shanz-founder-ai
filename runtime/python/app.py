@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 SERVICE_NAME = "shanz-python-worker-runtime"
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
@@ -33,7 +34,8 @@ MICROVM_WORKER_URL = os.environ.get("MICROVM_WORKER_URL", "").rstrip("/")
 MICROVM_WORKER_TOKEN = os.environ.get("MICROVM_WORKER_TOKEN", "")
 MICROVM_ACCESS_CLIENT_ID = os.environ.get("MICROVM_ACCESS_CLIENT_ID", "")
 MICROVM_ACCESS_CLIENT_SECRET = os.environ.get("MICROVM_ACCESS_CLIENT_SECRET", "")
-MICROVM_CONFIGURED = bool(MICROVM_WORKER_URL and len(MICROVM_WORKER_TOKEN) >= 32 and MICROVM_ACCESS_CLIENT_ID and MICROVM_ACCESS_CLIENT_SECRET)
+MICROVM_URL_PARTS = urlsplit(MICROVM_WORKER_URL)
+MICROVM_CONFIGURED = bool(MICROVM_URL_PARTS.scheme == "https" and MICROVM_URL_PARTS.hostname and not MICROVM_URL_PARTS.username and not MICROVM_URL_PARTS.password and not MICROVM_URL_PARTS.query and not MICROVM_URL_PARTS.fragment and len(MICROVM_WORKER_TOKEN) >= 32 and MICROVM_ACCESS_CLIENT_ID and MICROVM_ACCESS_CLIENT_SECRET)
 
 MAX_BODY_BYTES = 65536
 MAX_SOURCE_BYTES = 48 * 1024
