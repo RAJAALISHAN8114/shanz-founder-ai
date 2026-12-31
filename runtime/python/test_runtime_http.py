@@ -68,7 +68,7 @@ class WorkerRuntimeHttpTests(unittest.TestCase):
         status, body = self.post("SHA-0001", self.token)
         self.assertEqual(status, 200)
         self.assertEqual(body["worker_id"], "SHA-0001")
-        self.assertEqual(body["result"]["stdout"], "worker ok\\n")
+        self.assertEqual(body["result"]["stdout"], "worker ok\n")
 
     def test_invalid_worker_token_is_denied(self):
         status, body = self.post("SHA-0001", "wrong-token-" + ("z" * 40))
@@ -86,7 +86,7 @@ class WorkerRuntimeHttpTests(unittest.TestCase):
         with patch("app.verify_founder", return_value=("ok", "founder-id")):
             status, body = self.post(payload={"code": "print('founder ok')"})
         self.assertEqual(status, 200)
-        self.assertEqual(body["result"]["stdout"], "founder ok\\n")
+        self.assertEqual(body["result"]["stdout"], "founder ok\n")
 
 
 if __name__ == "__main__":
