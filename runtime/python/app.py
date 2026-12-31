@@ -456,12 +456,17 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         request_id = self.headers.get("X-Shanz-Request-ID", "")[:64] or str(uuid.uuid4())
-        auth_state, founder_id = verify_founder(self.headers.get("Authorization", ""))
-        if auth_state != "ok":
-            status = 503 if auth_state in ("not_configured", "auth_unavailable") else (403 if auth_state == "not_founder" else 401)
-            audit("job_denied", request_id=request_id, reason=auth_state)
-            self._send(status, {"ok": False, "error": auth_state, "request_id": request_id})
-            return
+        worker_id_header = self.headers.get("X-Shanz-Worker-ID", "")
+        worker_token_header = self.headers.get("X-Shanz-Worker-Token", "")
+        worker_request = bool(worker_id_header or worker_token_header)
+        founder_id = None
+        if not worker_request:
+            auth_state, founder_id = verify_founder(self.headers.get("Authorization", ""))
+            if auth_state != "ok":
+                status = 503 if auth_state in ("not_configured", "auth_unavailable") else (403 if auth_state == "not_founder" else 401)
+                audit("job_denied", request_id=request_id, reason=auth_state)
+                self._send(status, {"ok": False, "error": auth_state, "request_id": request_id})
+                return
 
         content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
         if content_type != "application/json":
@@ -485,21 +490,18 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"ok": False, "error": str(exc)[:160], "request_id": request_id})
             return
 
-        try:
-            worker = authenticate_worker(
-                self.headers.get("X-Shanz-Worker-ID", ""),
-                self.headers.get("X-Shanz-Worker-Token", ""),
-            )
-            authorize_operation(worker, operation_name)
-            worker_workspace(worker["worker_id"])
-        except WorkerIdentityError as exc:
-            reason = str(exc)
-            status = 503 if reason == "worker_registry_not_configured" else 403
-            audit("job_denied", request_id=request_id, founder_id=founder_id,
-                  worker_id=self.headers.get("X-Shanz-Worker-ID", "")[:32],
-                  reason=reason)
-            self._send(status, {"ok": False, "error": reason, "request_id": request_id})
-            return
+        worker = None
+        if worker_request:
+            try:
+                worker = authenticate_worker(worker_id_header, worker_token_header)
+                authorize_operation(worker, operation_name)
+                worker_workspace(worker["worker_id"])
+            except (WorkerIdentityError, OSError) as exc:
+                reason = str(exc) if isinstance(exc, WorkerIdentityError) else "worker_workspace_unavailable"
+                status = 503 if reason in ("worker_registry_not_configured", "worker_workspace_unavailable") else 403
+                audit("job_denied", request_id=request_id, worker_id=worker_id_header[:32], reason=reason)
+                self._send(status, {"ok": False, "error": reason, "request_id": request_id})
+                return
 
         if not JOB_SLOTS.acquire(blocking=False):
             audit("job_rejected", request_id=request_id, founder_id=founder_id, reason="concurrency_limit")
@@ -509,33 +511,35 @@ class Handler(BaseHTTPRequestHandler):
         started = time.monotonic()
         source = payload.get("code", "") if operation_name == "python.execute" else ""
         code_hash = hashlib.sha256(source.encode("utf-8")).hexdigest() if isinstance(source, str) else None
+        actor_fields = ({"worker_id": worker["worker_id"], "worker_role": worker["role"]}
+                        if worker else {"actor_type": "founder"})
         audit("job_started", request_id=request_id, founder_id=founder_id,
-              worker_id=worker["worker_id"], worker_role=worker["role"],
-              operation=operation_name, code_sha256=code_hash)
+              **actor_fields, operation=operation_name, code_sha256=code_hash)
         try:
-            with worker_lock(worker["worker_id"]):
+            if worker:
+                with worker_lock(worker["worker_id"]):
+                    result = run_operation(operation_name, payload)
+            else:
                 result = run_operation(operation_name, payload)
             duration_ms = round((time.monotonic() - started) * 1000, 2)
             audit("job_finished", request_id=request_id, founder_id=founder_id,
-                  worker_id=worker["worker_id"], worker_role=worker["role"],
-                  operation=operation_name, status="success", duration_ms=duration_ms,
+                  **actor_fields, operation=operation_name, status="success", duration_ms=duration_ms,
                   output_bytes=len(json.dumps(result, ensure_ascii=False).encode("utf-8")))
-            self._send(200, {"ok": True, "request_id": request_id, "operation": operation_name,
-                             "worker_id": worker["worker_id"], "worker_role": worker["role"],
-                             "result": result})
+            response = {"ok": True, "request_id": request_id, "operation": operation_name, "result": result}
+            if worker:
+                response.update({"worker_id": worker["worker_id"], "worker_role": worker["role"]})
+            self._send(200, response)
         except (JobError, SyntaxError, ZeroDivisionError, OverflowError, TypeError, ValueError) as exc:
             duration_ms = round((time.monotonic() - started) * 1000, 2)
             error = str(exc)[:180]
             audit("job_finished", request_id=request_id, founder_id=founder_id,
-                  worker_id=worker["worker_id"], worker_role=worker["role"],
-                  operation=operation_name, status="failed", duration_ms=duration_ms,
+                  **actor_fields, operation=operation_name, status="failed", duration_ms=duration_ms,
                   error=type(exc).__name__)
             self._send(422, {"ok": False, "request_id": request_id, "error": error})
         except Exception:
             duration_ms = round((time.monotonic() - started) * 1000, 2)
             audit("job_finished", request_id=request_id, founder_id=founder_id,
-                  worker_id=worker["worker_id"], worker_role=worker["role"],
-                  operation=operation_name, status="internal_error", duration_ms=duration_ms)
+                  **actor_fields, operation=operation_name, status="internal_error", duration_ms=duration_ms)
             self._send(500, {"ok": False, "request_id": request_id, "error": "internal_error"})
         finally:
             JOB_SLOTS.release()
