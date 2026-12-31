@@ -1,0 +1,23 @@
+name: SHANZ microVM worker checks
+
+on:
+  push:
+    branches:
+      - shanz-firecracker-microvm
+  pull_request:
+
+jobs:
+  unit-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile runtime sources
+        run: python -m py_compile runtime/python/app.py runtime/microvm/host.py runtime/microvm/guest_agent.py
+      - name: Test restricted Railway runtime
+        run: python -m unittest discover -s runtime/python -p "test_app.py" -v
+      - name: Test microVM guest and host protocol
+        working-directory: runtime/microvm
+        run: python -m unittest -v test_microvm.py
