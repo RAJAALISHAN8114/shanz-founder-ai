@@ -400,7 +400,7 @@ def execute_microvm(source, request_id):
         "CF-Access-Client-Secret": MICROVM_ACCESS_CLIENT_SECRET,
     }, method="POST")
     try:
-        with urlopen(request, timeout=25) as response:
+        with urlopen(request, timeout=28) as response:
             result = json.loads(response.read(65536).decode("utf-8"))
     except HTTPError as exc:
         raise MicroVMUnavailable("microvm_worker_http_" + str(exc.code))
