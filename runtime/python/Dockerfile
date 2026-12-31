@@ -1,7 +1,7 @@
 FROM python:3.12-slim AS test
 WORKDIR /test
 COPY app.py test_app.py ./
-RUN python -m unittest -v
+RUN python -m unittest -v && touch /test/tests-passed
 
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -9,6 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONHASHSEED=random
 
 WORKDIR /app
+COPY --from=test /test/tests-passed /app/tests-passed
 COPY app.py /app/app.py
 
 # Run the API as an unprivileged user. Submitted source is interpreted by an
