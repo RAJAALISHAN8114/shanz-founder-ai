@@ -195,7 +195,7 @@ class PythonJob:
         result = range(*args)
         if len(result) > MAX_LOOP_ITEMS:
             raise JobError("range() item limit exceeded.")
-        return result
+        return tuple(result)
 
     def safe_print(self, *values, sep=" ", end="\n"):
         if not isinstance(sep, str) or not isinstance(end, str):
