@@ -63,7 +63,7 @@ def execute(code):
 
 def main():
     server=socket.socket(socket.AF_VSOCK,socket.SOCK_STREAM)
-    server.bind((socket.VMADDR_CID_ANY,PORT)); server.listen(1)
+    server.bind((getattr(socket,"VMADDR_CID_ANY",-1),PORT)); server.listen(1)
     conn,_=server.accept()
     with conn:
         req=json.loads(recv_line(conn,MAX_REQUEST).decode("utf-8"))
