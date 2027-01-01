@@ -17,12 +17,29 @@ from pathlib import Path
 
 WORKER_ID_RE = re.compile(r"^SHA-[0-9]{4,}$")
 ROLE_OPERATIONS = {
+    # Runtime-level roles retained for backwards compatibility with existing tests.
     "python_application": frozenset({"python.execute", "math.calculate", "json.validate"}),
     "python_backend": frozenset({"python.execute", "json.validate"}),
     "python_automation": frozenset({"python.execute", "hash.sha256", "json.validate"}),
     "python_qa": frozenset({"python.execute", "math.calculate", "json.validate", "hash.sha256"}),
     "python_repair": frozenset({"python.execute", "math.calculate", "json.validate"}),
     "python_data_ai": frozenset({"python.execute", "math.calculate", "json.validate", "hash.sha256"}),
+
+    # SHANZ TECH approved specialist profile codes. These are the roles stored
+    # in the company tool-access registry; each worker keeps their own identity.
+    "client_acquisition": frozenset({"python.execute", "json.validate", "hash.sha256"}),
+    "customer_support": frozenset({"python.execute", "json.validate"}),
+    "data_analytics": frozenset({"python.execute", "math.calculate", "json.validate", "hash.sha256"}),
+    "defensive_security": frozenset({"python.execute", "json.validate", "hash.sha256"}),
+    "finance_controlled": frozenset({"python.execute", "math.calculate", "json.validate"}),
+    "general_research": frozenset({"python.execute", "math.calculate", "json.validate", "hash.sha256"}),
+    "independent_audit": frozenset({"python.execute", "math.calculate", "json.validate", "hash.sha256"}),
+    "jarvis_master_control": frozenset({"python.execute", "math.calculate", "json.validate", "hash.sha256"}),
+    "leadership_coordination": frozenset({"python.execute", "json.validate"}),
+    "operations_coordination": frozenset({"python.execute", "json.validate", "hash.sha256"}),
+    "publishing_release": frozenset({"python.execute", "json.validate", "hash.sha256"}),
+    "social_media_marketing": frozenset({"python.execute", "json.validate", "hash.sha256"}),
+    "software_development": frozenset({"python.execute", "math.calculate", "json.validate", "hash.sha256"}),
 }
 _LOCKS = {}
 _LOCKS_GUARD = threading.Lock()
