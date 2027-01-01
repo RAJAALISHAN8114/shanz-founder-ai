@@ -52,6 +52,22 @@ class WorkerSecurityTests(unittest.TestCase):
         with self.assertRaises(WorkerIdentityError):
             authorize_operation(worker, "hash.sha256")
 
+    def test_shanz_specialist_profile_roles_are_supported(self):
+        roles = [
+            "client_acquisition", "customer_support", "data_analytics",
+            "defensive_security", "finance_controlled", "general_research",
+            "independent_audit", "jarvis_master_control",
+            "leadership_coordination", "operations_coordination",
+            "publishing_release", "social_media_marketing",
+            "software_development",
+        ]
+        for index, role in enumerate(roles, start=1):
+            worker_id = f"SHA-{index:04d}"
+            raw, token = registry(worker_id=worker_id, role=role)
+            worker = authenticate_worker(worker_id, token, raw)
+            authorize_operation(worker, "python.execute")
+            self.assertEqual(worker["role"], role)
+
     def test_worker_workspaces_are_separate_and_private(self):
         with tempfile.TemporaryDirectory() as root:
             first = worker_workspace("SHA-0001", root)
