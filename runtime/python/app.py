@@ -24,6 +24,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 from worker_security import (WorkerIdentityError, authenticate_worker,
                              authorize_operation, worker_lock, worker_workspace)
 
