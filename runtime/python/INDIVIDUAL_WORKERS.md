@@ -22,6 +22,19 @@
 | `python_qa` | `python.execute`, `math.calculate`, `json.validate`, `hash.sha256` |
 | `python_repair` | `python.execute`, `math.calculate`, `json.validate` |
 | `python_data_ai` | `python.execute`, `math.calculate`, `json.validate`, `hash.sha256` |
+| `client_acquisition` | `python.execute`, `json.validate`, `hash.sha256` |
+| `customer_support` | `python.execute`, `json.validate` |
+| `data_analytics` | `python.execute`, `math.calculate`, `json.validate`, `hash.sha256` |
+| `defensive_security` | `python.execute`, `json.validate`, `hash.sha256` |
+| `finance_controlled` | `python.execute`, `math.calculate`, `json.validate` |
+| `general_research` | `python.execute`, `math.calculate`, `json.validate`, `hash.sha256` |
+| `independent_audit` | `python.execute`, `math.calculate`, `json.validate`, `hash.sha256` |
+| `jarvis_master_control` | `python.execute`, `math.calculate`, `json.validate`, `hash.sha256` |
+| `leadership_coordination` | `python.execute`, `json.validate` |
+| `operations_coordination` | `python.execute`, `json.validate`, `hash.sha256` |
+| `publishing_release` | `python.execute`, `json.validate`, `hash.sha256` |
+| `social_media_marketing` | `python.execute`, `json.validate`, `hash.sha256` |
+| `software_development` | `python.execute`, `math.calculate`, `json.validate`, `hash.sha256` |
 
 A role is assigned only after Founder-approved worker profile review. Do not assign every Python-enabled database mapping to a role automatically.
 
@@ -48,13 +61,34 @@ Never commit real worker tokens, token digests, user data, or production secrets
 
 The worker caller must send its raw token in `X-Shanz-Worker-Token` and its company ID in `X-Shanz-Worker-ID`. Do not log or expose the token. Founder requests without worker headers continue to use the existing Founder bearer-token check.
 
+**Known integration gap:** the current Supabase tool router still routes only the Supabase adapter; it does not forward worker identity headers to this runtime. The separate founder-only bridge is a restricted test scaffold, not the JARVIS worker caller. It currently targets a legacy test URL and a different request path, so it must not be treated as a working production integration.
+
 ## Current worker roster audit (read-only)
 
-The current Supabase tool-access table contains 242 Python primary-tool mappings, but these are spread across 10 different tool profiles and departments. That mapping is not proof that all those workers are Python specialists. The clearest current specialist candidates are 45 `software_development` and 5 `data_analytics` profiles; only two of those 50 are currently marked active. The remaining profiles include operations, finance, customer support, research, publishing, leadership, audit, and other non-Python roles. Do not grant Python execution to all 242 rows. Final per-worker role assignment and token provisioning require the Founder-approved roster and must be done individually.
+A fresh read-only Supabase audit on 2027-01-01 found **280 active, approved, execution-enabled Python mappings** across these role profiles:
+
+| Profile | Workers |
+|---|---:|
+| operations_coordination | 65 |
+| software_development | 45 |
+| defensive_security | 34 |
+| independent_audit | 28 |
+| general_research | 28 |
+| leadership_coordination | 23 |
+| publishing_release | 19 |
+| finance_controlled | 16 |
+| customer_support | 12 |
+| data_analytics | 5 |
+| client_acquisition | 2 |
+| social_media_marketing | 2 |
+| jarvis_master_control | 1 |
+| **Total** | **280** |
+
+The other 15 active Cyber Security workers have Kali-focused profiles and are not in the current Python mapping. These 280 mappings are the approved source roster for the next provisioning step; they are not proof of live runtime access. Each worker still needs a unique credential and matching role registry record.
 
 ## Runtime and deployment status
 
-This feature branch contains code and tests only. It is not deployed. Production Railway currently has no verified per-worker registry configured, and the existing caller has not yet been updated to supply worker identity headers. Do not deploy this change until the approved Python worker IDs/roles and caller integration are ready. No Supabase schema/data or production secrets are changed by this branch.
+This feature branch contains code and tests only. It is not deployed. Production Railway currently has no `SHANZ_PYTHON_WORKER_REGISTRY` variable, and the existing JARVIS caller has not yet been updated to supply worker identity headers. Per-worker workspace directories are created and isolated at request time, but the restricted AST interpreter does not expose filesystem access; durable worker workspace state is not yet connected to jobs. Do not deploy this change until credential provisioning, caller integration, and workspace attachment are complete. No Supabase schema/data or production secrets are changed by this branch.
 
 ## Verification
 
