@@ -59,6 +59,16 @@ def _registry(raw=None):
         raise WorkerIdentityError("worker_registry_invalid")
     if not isinstance(data, dict):
         raise WorkerIdentityError("worker_registry_invalid")
+    if isinstance(data.get("roles"), dict):
+        expanded = {}
+        for role, worker_ids in data["roles"].items():
+            if role not in ROLE_OPERATIONS or not isinstance(worker_ids, list):
+                raise WorkerIdentityError("worker_registry_invalid")
+            for worker_id in worker_ids:
+                if not isinstance(worker_id, str) or not WORKER_ID_RE.fullmatch(worker_id) or worker_id in expanded:
+                    raise WorkerIdentityError("worker_registry_invalid")
+                expanded[worker_id] = {"role": role, "token_sha256": "0" * 64, "enabled": True}
+        return expanded
     return data
 
 
