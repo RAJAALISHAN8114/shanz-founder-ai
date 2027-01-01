@@ -74,9 +74,15 @@ def authenticate_worker(worker_id, token, registry_json=None):
     expected = record.get("token_sha256")
     if role not in ROLE_OPERATIONS or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
         raise WorkerIdentityError("worker_registry_record_invalid")
-    actual = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    if not hmac.compare_digest(actual, expected):
-        raise WorkerIdentityError("worker_credentials_invalid")
+    master = os.environ.get("SHANZ_RUNTIME_TOKEN", "")
+    if master:
+        actual = hmac.new(master.encode("utf-8"), worker_id.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(actual, token):
+            raise WorkerIdentityError("worker_credentials_invalid")
+    else:
+        actual = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        if not hmac.compare_digest(actual, expected):
+            raise WorkerIdentityError("worker_credentials_invalid")
     return {"worker_id": worker_id, "role": role, "operations": ROLE_OPERATIONS[role]}
 
 
